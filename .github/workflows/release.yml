@@ -1,0 +1,95 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build release
+        run: cargo build --release
+      - name: Build AppImage
+        run: bash build-appimage.sh
+      - name: Upload AppImage
+        uses: actions/upload-artifact@v4
+        with:
+          name: noxil-linux-appimage
+          path: |
+            Noxil-Client-x86_64.AppImage
+            NoxilLacunher-x86_64.AppImage
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build release
+        run: cargo build --release
+      - name: Install NSIS
+        run: choco install nsis -y
+      - name: Build installer
+        run: makensis installer.nsi
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: noxil-windows
+          path: |
+            target/release/noxil-launcher.exe
+            Noxil-Client-Setup.exe
+
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build release
+        run: cargo build --release
+      - name: Package macOS app
+        run: |
+          mkdir -p "Noxil Client.app/Contents/MacOS"
+          cp target/release/noxil-launcher "Noxil Client.app/Contents/MacOS/noxil-launcher"
+          chmod +x "Noxil Client.app/Contents/MacOS/noxil-launcher"
+          cat > "Noxil Client.app/Contents/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key>
+            <string>Noxil Client</string>
+            <key>CFBundleExecutable</key>
+            <string>noxil-launcher</string>
+            <key>CFBundleIdentifier</key>
+            <string>com.noxil.client</string>
+            <key>CFBundleVersion</key>
+            <string>0.1.0</string>
+          </dict>
+          </plist>
+          PLIST
+          zip -r Noxil-Client-macOS.zip "Noxil Client.app"
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: noxil-macos
+          path: Noxil-Client-macOS.zip
+
+  release:
+    needs: [build-linux, build-windows, build-macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: artifacts/**/*

@@ -24,7 +24,7 @@ RequestExecutionLevel admin
 Section "Noxil Client" SecMain
   SectionIn RO
   SetOutPath "$INSTDIR"
-  File "target\x86_64-pc-windows-gnu\release\noxil-launcher.exe"
+  File "target\release\noxil-launcher.exe"
 
   WriteRegStr HKLM "Software\NoxilClient" "InstallDir" "$INSTDIR"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
