@@ -1,0 +1,6 @@
+/target
+/AppDir
+/cache
+*.AppImage
+*.log
+.env
