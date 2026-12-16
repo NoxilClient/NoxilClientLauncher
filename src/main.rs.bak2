@@ -1,0 +1,4881 @@
+mod auth;
+mod config;
+mod http;
+mod instance;
+mod launch;
+mod md5;
+mod modrinth;
+mod paths;
+
+use egui::{Align2, Color32, FontId, Rect, RichText, Rounding, Sense, Stroke, Vec2};
+use instance::Instance;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+// ---------------------------------------------------------------- theme ----
+
+const BG: Color32 = Color32::from_rgb(4, 4, 6);
+const SIDEBAR: Color32 = Color32::from_rgb(7, 7, 10);
+const CARD: Color32 = Color32::from_rgb(12, 12, 16);
+const CARD_HOVER: Color32 = Color32::from_rgb(18, 18, 24);
+const LINE: Color32 = Color32::from_rgb(30, 30, 38);
+const TEXT: Color32 = Color32::from_rgb(255, 255, 255);
+const MUTED: Color32 = Color32::from_rgb(160, 160, 170);
+const DIM: Color32 = Color32::from_rgb(96, 96, 106);
+
+/// Height of the trunk top above the ground, in skin model units.
+const LOG_TOP: f32 = 8.0;
+/// How far the seated body drops so its hips rest on the trunk.
+const SIT_DROP: f32 = 12.0 - LOG_TOP;
+/// Shared camera tilt for the whole camp scene, so trunks and skin agree.
+const SCENE_PITCH: f32 = 0.28;
+
+/// Rectangle of `assets/background.jpg` that holds the campfire. The animated
+/// frames are crops of exactly this area, already tinted like the background,
+/// so they drop back over the art without a visible seam.
+const FIRE_CROP: (f32, f32, f32, f32) = (630.0, 440.0, 800.0, 660.0);
+
+/// Campfire animation frames, cut from the background art at 2K and played
+/// back at 12 fps.
+const FIRE_FRAMES: [&[u8]; 12] = [
+    include_bytes!("../assets/campfire/frame_0.png"),
+    include_bytes!("../assets/campfire/frame_1.png"),
+    include_bytes!("../assets/campfire/frame_2.png"),
+    include_bytes!("../assets/campfire/frame_3.png"),
+    include_bytes!("../assets/campfire/frame_4.png"),
+    include_bytes!("../assets/campfire/frame_5.png"),
+    include_bytes!("../assets/campfire/frame_6.png"),
+    include_bytes!("../assets/campfire/frame_7.png"),
+    include_bytes!("../assets/campfire/frame_8.png"),
+    include_bytes!("../assets/campfire/frame_9.png"),
+    include_bytes!("../assets/campfire/frame_10.png"),
+    include_bytes!("../assets/campfire/frame_11.png"),
+];
+
+fn alpha(color: Color32, a: u8) -> Color32 {
+    Color32::from_rgba_unmultiplied(color.r(), color.g(), color.b(), a)
+}
+
+fn ease(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn home() -> PathBuf {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn session_file() -> PathBuf {
+    paths::data_dir().join("session.json")
+}
+
+fn load_session() -> Option<auth::Session> {
+    let text = std::fs::read_to_string(session_file()).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    Some(auth::Session {
+        access_token: value.get("access_token")?.as_str()?.to_string(),
+        uuid: value
+            .get("uuid")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string(),
+        username: value
+            .get("username")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Player")
+            .to_string(),
+        skin_url: value
+            .get("skin_url")
+            .and_then(|v| v.as_str())
+            .unwrap_or_default()
+            .to_string(),
+    })
+}
+
+fn save_session(session: &auth::Session) {
+    let body = serde_json::json!({
+        "access_token": session.access_token,
+        "uuid": session.uuid,
+        "username": session.username,
+        "skin_url": session.skin_url,
+    });
+    let path = session_file();
+    let _ = paths::write(&path, body.to_string().as_bytes());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+    }
+}
+
+fn clear_session() {
+    let _ = std::fs::remove_file(session_file());
+}
+
+fn uv_full() -> egui::Rect {
+    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0))
+}
+
+/// One soft radial falloff, uploaded once, used for every glow in the app.
+/// Replaces the dozens of stacked fills that were redrawn every frame.
+fn glow_image() -> egui::ColorImage {
+    let size = 192usize;
+    let mut pixels = Vec::with_capacity(size * size);
+    for y in 0..size {
+        for x in 0..size {
+            let dx = (x as f32 + 0.5) / size as f32 * 2.0 - 1.0;
+            let dy = (y as f32 + 0.5) / size as f32 * 2.0 - 1.0;
+            let d = (dx * dx + dy * dy).sqrt().min(1.0);
+            let a = (1.0 - d).powf(2.2);
+            pixels.push(egui::Color32::from_rgba_unmultiplied(
+                255,
+                255,
+                255,
+                (a * 255.0) as u8,
+            ));
+        }
+    }
+    egui::ColorImage {
+        size: [size, size],
+        pixels,
+    }
+}
+
+/// Pixel-art oak atlas: bark on the left, cut rings on the right.
+/// Keeping it in one texture lets a trunk render as a single mesh.
+fn log_image() -> egui::ColorImage {
+    let w = 128usize;
+    let h = 64usize;
+    let mut pixels = vec![egui::Color32::TRANSPARENT; w * h];
+
+    // Palette sampled from the campfire logs already baked into the night
+    // background, so the seat trunks look like they belong to the same PNG.
+    // Muted, slightly grey bark like the trunks already in the night art.
+    let side = [
+        egui::Color32::from_rgb(42, 40, 33),
+        egui::Color32::from_rgb(54, 50, 40),
+        egui::Color32::from_rgb(64, 58, 45),
+        egui::Color32::from_rgb(31, 31, 27),
+        egui::Color32::from_rgb(76, 68, 52),
+    ];
+    let top = [
+        egui::Color32::from_rgb(96, 78, 55),
+        egui::Color32::from_rgb(114, 94, 67),
+        egui::Color32::from_rgb(130, 108, 77),
+        egui::Color32::from_rgb(74, 60, 43),
+        egui::Color32::from_rgb(144, 120, 85),
+    ];
+    let ring = [
+        egui::Color32::from_rgb(80, 68, 51),
+        egui::Color32::from_rgb(96, 82, 61),
+        egui::Color32::from_rgb(63, 54, 42),
+        egui::Color32::from_rgb(110, 94, 70),
+        egui::Color32::from_rgb(53, 46, 37),
+    ];
+
+    // Side bark, 0.0..0.5 in UV space. Chunky 4px blocks and hard grain lines.
+    for by in 0..16usize {
+        for bx in 0..16usize {
+            let n = bx * 73 + by * 151 + bx * by * 17;
+            let mut color = side[(n >> 3) % side.len()];
+            if by % 5 == 0 && n % 3 == 0 {
+                color = side[3];
+            }
+            if n % 29 == 0 {
+                color = egui::Color32::from_rgb(25, 25, 22);
+            }
+            // Lit rim along the top edge, dark base where the trunk meets soil.
+            if by == 0 {
+                color = side[4];
+            } else if by == 15 {
+                color = side[3];
+            }
+            for dy in 0..4usize {
+                for dx in 0..4usize {
+                    pixels[(by * 4 + dy) * w + bx * 4 + dx] = color;
+                }
+            }
+        }
+    }
+
+    // Top bark, 0.5..0.75 in UV space: warmer, catching the firelight.
+    for by in 0..16usize {
+        for bx in 0..8usize {
+            let n = (bx + 17) * 73 + by * 151 + bx * by * 17;
+            let mut color = top[(n >> 3) % top.len()];
+            if by % 6 == 0 && n % 2 == 0 {
+                color = top[3];
+            }
+            if n % 37 == 0 {
+                color = egui::Color32::from_rgb(66, 55, 41);
+            }
+            if by == 0 {
+                color = top[4];
+            } else if by == 15 {
+                color = top[3];
+            }
+            for dy in 0..4usize {
+                for dx in 0..4usize {
+                    pixels[(by * 4 + dy) * w + 64 + bx * 4 + dx] = color;
+                }
+            }
+        }
+    }
+
+    // Cut end, 0.75..1.0 in UV space: dark bark rim and pixel rings.
+    for by in 0..16usize {
+        for bx in 0..16usize {
+            let cx = 97.0 + bx as f32 * 2.0;
+            let cy = 17.0 + by as f32 * 2.0;
+            let dx = cx - 112.0;
+            let dy = cy - 32.0;
+            let d = (dx * dx + dy * dy).sqrt();
+            let edge = bx.min(by).min(15 - bx).min(15 - by);
+            let color = if edge < 1 {
+                side[3]
+            } else {
+                let r = (d / 2.4) as usize;
+                let n = (bx * 31) ^ (by * 67);
+                let mut c = ring[r % ring.len()];
+                if n % 11 == 0 {
+                    c = ring[(r + 1) % ring.len()];
+                }
+                c
+            };
+            for dy in 0..2usize {
+                for dx in 0..2usize {
+                    pixels[(16 + by * 2 + dy) * w + 96 + bx * 2 + dx] = color;
+                }
+            }
+        }
+    }
+
+    egui::ColorImage {
+        size: [w, h],
+        pixels,
+    }
+}
+
+// ---------------------------------------------------------------- types ----
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Page {
+    Home,
+    Settings,
+    Friends,
+    Mods,
+    Downloads,
+    Console,
+}
+
+/// The Mods page can show live Modrinth results or what is already on disk.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ModsView {
+    Search,
+    Installed,
+}
+
+/// One jar/zip already present in the selected instance, with its own icon.
+#[derive(Clone)]
+struct InstalledMod {
+    file: String,
+    id: String,
+    name: String,
+    version: String,
+    size: u64,
+    enabled: bool,
+    icon: Option<egui::ColorImage>,
+}
+
+impl Page {
+    fn title(self) -> &'static str {
+        match self {
+            Page::Home => "Home",
+            Page::Mods => "Mods & Packs",
+            Page::Downloads => "Downloads",
+            Page::Console => "Console",
+            Page::Settings => "Settings",
+        }
+    }
+    fn subtitle(self) -> &'static str {
+        match self {
+            Page::Home => "Your instances, ready to launch",
+            Page::Mods => "Discover and install from Modrinth",
+            Page::Downloads => "Content installed by this launcher",
+            Page::Console => "Live launcher and game output",
+            Page::Settings => "Memory, Java, fast launch and account",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Level {
+    Info,
+    Ok,
+    Warn,
+}
+
+impl Level {
+    fn color(self) -> Color32 {
+        match self {
+            Level::Info => Color32::from_rgb(168, 168, 180),
+            Level::Ok => Color32::from_rgb(220, 220, 230),
+            Level::Warn => Color32::from_rgb(255, 140, 120),
+        }
+    }
+}
+
+#[derive(Clone)]
+struct LogLine {
+    level: Level,
+    text: String,
+}
+
+type Logs = Arc<Mutex<Vec<LogLine>>>;
+
+fn log_line(logs: &Logs, level: Level, text: impl Into<String>) {
+    let mut list = logs.lock().unwrap();
+    list.push(LogLine {
+        level,
+        text: text.into(),
+    });
+    let len = list.len();
+    if len > 2000 {
+        list.drain(0..len - 2000);
+    }
+}
+
+#[derive(Clone)]
+enum LaunchState {
+    Idle,
+    Preparing,
+    Running,
+    Done(String),
+    Failed(String),
+}
+
+struct Toast {
+    text: String,
+    level: Level,
+    born: f32,
+}
+
+struct Particle {
+    x: f32,
+    y: f32,
+    speed: f32,
+    size: f32,
+    drift: f32,
+    phase: f32,
+}
+
+// -------------------------------------------------------------- 3d skin ----
+
+#[derive(Clone, Copy, Default)]
+struct Pt3 {
+    x: f32,
+    y: f32,
+    z: f32,
+}
+
+impl Pt3 {
+    fn new(x: f32, y: f32, z: f32) -> Self {
+        Self { x, y, z }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct UvRect {
+    u0: f32,
+    v0: f32,
+    u1: f32,
+    v1: f32,
+}
+
+struct Face {
+    pts: [Pt3; 4],
+    uv: [egui::Pos2; 4],
+    normal: Pt3,
+}
+
+/// Standard Minecraft box UV layout. `vdiv` is 64 for modern skins and 32 for legacy ones.
+fn box_uvs(bx: f32, by: f32, w: f32, h: f32, d: f32, vdiv: f32) -> [UvRect; 6] {
+    let rect = |x0: f32, y0: f32, x1: f32, y1: f32| UvRect {
+        u0: x0 / 64.0,
+        v0: y0 / vdiv,
+        u1: x1 / 64.0,
+        v1: y1 / vdiv,
+    };
+    [
+        rect(bx + d, by + d, bx + d + w, by + d + h),
+        rect(
+            bx + 2.0 * d + w,
+            by + d,
+            bx + 2.0 * d + 2.0 * w,
+            by + d + h,
+        ),
+        rect(bx, by + d, bx + d, by + d + h),
+        rect(bx + d + w, by + d, bx + 2.0 * d + w, by + d + h),
+        rect(bx + d, by, bx + d + w, by + d),
+        rect(bx + d + w, by, bx + 2.0 * d + w, by + d),
+    ]
+}
+
+fn part_point(center: Pt3, local: Pt3, pivot: Pt3, rot_z: f32, rot_x: f32) -> Pt3 {
+    let qx = center.x + local.x - pivot.x;
+    let qy = center.y + local.y - pivot.y;
+    let qz = center.z + local.z - pivot.z;
+    let (sz, cz) = rot_z.sin_cos();
+    let x1 = qx * cz - qy * sz;
+    let y1 = qx * sz + qy * cz;
+    let (sx, cx) = rot_x.sin_cos();
+    let y2 = y1 * cx - qz * sx;
+    let z2 = y1 * sx + qz * cx;
+    Pt3::new(x1 + pivot.x, y2 + pivot.y, z2 + pivot.z)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_box(
+    faces: &mut Vec<Face>,
+    center: Pt3,
+    size: Pt3,
+    pivot: Pt3,
+    rot_z: f32,
+    rot_x: f32,
+    uvs: [UvRect; 6],
+) {
+    let hx = size.x * 0.5;
+    let hy = size.y * 0.5;
+    let hz = size.z * 0.5;
+    let p = |x: f32, y: f32, z: f32| part_point(center, Pt3::new(x, y, z), pivot, rot_z, rot_x);
+    let side = |r: UvRect| {
+        [
+            egui::pos2(r.u0, r.v1),
+            egui::pos2(r.u1, r.v1),
+            egui::pos2(r.u1, r.v0),
+            egui::pos2(r.u0, r.v0),
+        ]
+    };
+    let cap = |r: UvRect| {
+        [
+            egui::pos2(r.u0, r.v0),
+            egui::pos2(r.u1, r.v0),
+            egui::pos2(r.u1, r.v1),
+            egui::pos2(r.u0, r.v1),
+        ]
+    };
+    let defs: [([Pt3; 4], [egui::Pos2; 4], Pt3); 6] = [
+        (
+            [
+                p(-hx, -hy, hz),
+                p(hx, -hy, hz),
+                p(hx, hy, hz),
+                p(-hx, hy, hz),
+            ],
+            side(uvs[0]),
+            Pt3::new(0.0, 0.0, 1.0),
+        ),
+        (
+            [
+                p(hx, -hy, -hz),
+                p(-hx, -hy, -hz),
+                p(-hx, hy, -hz),
+                p(hx, hy, -hz),
+            ],
+            side(uvs[1]),
+            Pt3::new(0.0, 0.0, -1.0),
+        ),
+        (
+            [
+                p(-hx, -hy, -hz),
+                p(-hx, -hy, hz),
+                p(-hx, hy, hz),
+                p(-hx, hy, -hz),
+            ],
+            side(uvs[2]),
+            Pt3::new(-1.0, 0.0, 0.0),
+        ),
+        (
+            [
+                p(hx, -hy, hz),
+                p(hx, -hy, -hz),
+                p(hx, hy, -hz),
+                p(hx, hy, hz),
+            ],
+            side(uvs[3]),
+            Pt3::new(1.0, 0.0, 0.0),
+        ),
+        (
+            [
+                p(-hx, hy, -hz),
+                p(hx, hy, -hz),
+                p(hx, hy, hz),
+                p(-hx, hy, hz),
+            ],
+            cap(uvs[4]),
+            Pt3::new(0.0, 1.0, 0.0),
+        ),
+        (
+            [
+                p(-hx, -hy, hz),
+                p(hx, -hy, hz),
+                p(hx, -hy, -hz),
+                p(-hx, -hy, -hz),
+            ],
+            cap(uvs[5]),
+            Pt3::new(0.0, -1.0, 0.0),
+        ),
+    ];
+    for (pts, uv, normal) in defs {
+        faces.push(Face { pts, uv, normal });
+    }
+}
+
+/// [`push_box`] with an extra turn around the vertical axis, pivoted on `pivot`. Used for the head,
+/// which looks where the pointer is instead of only nodding.
+fn push_box_y(
+    faces: &mut Vec<Face>,
+    center: Pt3,
+    size: Pt3,
+    pivot: Pt3,
+    rot_y: f32,
+    rot_z: f32,
+    rot_x: f32,
+    uvs: [UvRect; 6],
+) {
+    let start = faces.len();
+    push_box(faces, center, size, pivot, rot_z, rot_x, uvs);
+    if rot_y.abs() < 1e-4 {
+        return;
+    }
+    let (s, c) = rot_y.sin_cos();
+    for face in &mut faces[start..] {
+        for p in &mut face.pts {
+            let dx = p.x - pivot.x;
+            let dz = p.z - pivot.z;
+            p.x = pivot.x + dx * c + dz * s;
+            p.z = pivot.z - dx * s + dz * c;
+        }
+        let n = face.normal;
+        face.normal = Pt3::new(n.x * c + n.z * s, n.y, -n.x * s + n.z * c);
+    }
+}
+
+enum Msg {
+    Icon(String, egui::ColorImage),
+    Search(u64, Vec<modrinth::ModHit>),
+    SearchError(u64, String),
+    LoginCode(String, String),
+    LoginDone(auth::Session),
+    LoginError(String),
+    Head(egui::ColorImage),
+    Skin(egui::ColorImage, bool, bool),
+    Installed(String),
+    InstallError(String),
+    Progress(String, f32),
+}
+
+// --------------------------------------------------------------- helpers ----
+
+fn human(n: u64) -> String {
+    if n >= 1_000_000 {
+        format!("{:.1}M", n as f64 / 1_000_000.0)
+    } else if n >= 1_000 {
+        format!("{:.0}K", n as f64 / 1_000.0)
+    } else {
+        n.to_string()
+    }
+}
+
+fn truncate(ctx: &egui::Context, text: &str, size: f32, max: f32) -> String {
+    let font = FontId::proportional(size);
+    let full = ctx.fonts(|f| f.layout_no_wrap(text.to_string(), font.clone(), TEXT).size().x);
+    if full <= max {
+        return text.to_string();
+    }
+    let mut out = String::new();
+    for ch in text.chars() {
+        let candidate = format!("{}…", out);
+        let width = ctx
+            .fonts(|f| f.layout_no_wrap(candidate.clone(), font.clone(), TEXT).size().x);
+        if width > max {
+            break;
+        }
+        out.push(ch);
+    }
+    out.push('…');
+    out
+}
+
+/// Read a jar/zip in an instance folder: display name, version, and the icon
+/// the mod ships with (fabric.mod.json, mcmod.info, or any icon.png inside).
+fn read_installed_mod(path: &Path) -> InstalledMod {
+    use std::io::Read;
+
+    let file = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let size = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+    let enabled = !file.ends_with(".disabled");
+    let fallback_name = file
+        .trim_end_matches(".disabled")
+        .trim_end_matches(".jar")
+        .trim_end_matches(".zip")
+        .to_string();
+    let mut id = String::new();
+    let mut name = fallback_name.clone();
+    let mut version = String::new();
+    let mut icon_path: Option<String> = None;
+    let mut icon: Option<egui::ColorImage> = None;
+
+    if let Ok(handle) = std::fs::File::open(path) {
+        if let Ok(mut zip) = zip::ZipArchive::new(handle) {
+            if let Ok(mut entry) = zip.by_name("fabric.mod.json") {
+                let mut text = String::new();
+                if entry.read_to_string(&mut text).is_ok() {
+                    if let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) {
+                        if let Some(value) = json.get("id").and_then(|v| v.as_str()) {
+                            id = value.to_string();
+                        }
+                        if let Some(value) = json.get("name").and_then(|v| v.as_str()) {
+                            name = value.to_string();
+                        }
+                        if let Some(value) = json.get("version").and_then(|v| v.as_str()) {
+                            version = value.to_string();
+                        }
+                        icon_path = json.get("icon").and_then(|value| {
+                            value.as_str().map(|s| s.to_string()).or_else(|| {
+                                value.as_object().and_then(|map| {
+                                    map.values()
+                                        .find_map(|v| v.as_str().map(|s| s.to_string()))
+                                })
+                            })
+                        });
+                    }
+                }
+            }
+
+            if name == fallback_name {
+                if let Ok(mut entry) = zip.by_name("mcmod.info") {
+                    let mut text = String::new();
+                    if entry.read_to_string(&mut text).is_ok() {
+                        if let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) {
+                            let first = json
+                                .as_array()
+                                .and_then(|a| a.first())
+                                .or_else(|| {
+                                    json.get("modList")
+                                        .and_then(|v| v.as_array())
+                                        .and_then(|a| a.first())
+                                });
+                            if let Some(meta) = first {
+                                if let Some(value) = meta.get("name").and_then(|v| v.as_str()) {
+                                    name = value.to_string();
+                                }
+                                if let Some(value) =
+                                    meta.get("version").and_then(|v| v.as_str())
+                                {
+                                    version = value.to_string();
+                                }
+                                if let Some(value) =
+                                    meta.get("logoFile").and_then(|v| v.as_str())
+                                {
+                                    if !value.is_empty() {
+                                        icon_path = Some(value.to_string());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            let mut candidates = Vec::new();
+            if let Some(path) = icon_path {
+                candidates.push(path);
+            }
+            if !id.is_empty() {
+                candidates.push(format!("assets/{}/icon.png", id));
+                candidates.push(format!("assets/{}/textures/icon.png", id));
+            }
+            for path in ["icon.png", "pack.png", "logo.png", "assets/icon.png"] {
+                candidates.push(path.to_string());
+            }
+
+            for candidate in candidates {
+                let Ok(mut entry) = zip.by_name(&candidate) else {
+                    continue;
+                };
+                if entry.size() > 2 * 1024 * 1024 {
+                    continue;
+                }
+                let mut bytes = Vec::new();
+                if entry.read_to_end(&mut bytes).is_ok() {
+                    if let Some(image) = square_image(&bytes, 64) {
+                        icon = Some(image);
+                        break;
+                    }
+                }
+            }
+
+            if icon.is_none() {
+                let mut found: Option<String> = None;
+                for index in 0..zip.len() {
+                    let Ok(entry) = zip.by_index(index) else {
+                        continue;
+                    };
+                    let path = entry.name().to_string();
+                    let lower = path.to_ascii_lowercase();
+                    if lower.ends_with("/icon.png") || lower.ends_with("/logo.png") {
+                        found = Some(path);
+                        break;
+                    }
+                }
+                if let Some(path) = found {
+                    if let Ok(mut entry) = zip.by_name(&path) {
+                        if entry.size() <= 2 * 1024 * 1024 {
+                            let mut bytes = Vec::new();
+                            if entry.read_to_end(&mut bytes).is_ok() {
+                                icon = square_image(&bytes, 64);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    InstalledMod {
+        file,
+        id,
+        name,
+        version,
+        size,
+        enabled,
+        icon,
+    }
+}
+
+fn open_in_file_manager(path: &Path) {
+    #[cfg(target_os = "linux")]
+    let _ = std::process::Command::new("xdg-open").arg(path).spawn();
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(path).spawn();
+    #[cfg(target_os = "windows")]
+    let _ = std::process::Command::new("explorer").arg(path).spawn();
+}
+
+fn solid_button(text: &str) -> egui::Button<'static> {
+    egui::Button::new(RichText::new(text.to_string()).size(14.0).color(Color32::BLACK))
+        .fill(Color32::WHITE)
+        .rounding(Rounding::ZERO)
+        .min_size(Vec2::new(112.0, 38.0))
+}
+
+fn ghost_button(text: &str) -> egui::Button<'static> {
+    egui::Button::new(RichText::new(text.to_string()).size(13.0).color(MUTED))
+        .fill(Color32::TRANSPARENT)
+        .rounding(Rounding::ZERO)
+        .stroke(Stroke::new(1.0, LINE))
+        .min_size(Vec2::new(104.0, 38.0))
+}
+
+// ----------------------------------------------------------------- seeding --
+
+const JAR_26_3: &str = "Scaricati/luka-launcher-linux/luka/luka/26.3/game/mods/noxil-26.3.jar";
+const JAR_1_8_9: &str = "Scaricati/glacier-client/noxil-1.8.9-luka/build/libs/noxil-1.8.9-1.0.0.jar";
+const JAR_1_7_10: &str = "Scaricati/glacier-client/noxil-1.7.10/noxil-1.7.10.jar";
+
+fn supported_version(version: &str) -> bool {
+    matches!(version, "26.3" | "1.8.9" | "1.7.10")
+}
+
+fn jar_store(version: &str) -> PathBuf {
+    let dir = paths::data_dir().join("jars");
+    let _ = std::fs::create_dir_all(&dir);
+    dir.join(format!("noxil-{}.jar", version))
+}
+
+/// The launcher keeps its own copy of every Noxil jar, so the luka launcher
+/// moving files around (…jar -> …jar.bak) can never break an instance.
+fn bundled_jar(version: &str) -> Option<PathBuf> {
+    let stored = jar_store(version);
+    if stored.is_file() {
+        return Some(stored);
+    }
+    let base = match version {
+        "26.3" => home().join(JAR_26_3),
+        "1.8.9" => home().join(JAR_1_8_9),
+        "1.7.10" => home().join(JAR_1_7_10),
+        _ => return None,
+    };
+    let mut candidates = vec![base.clone(), PathBuf::from(format!("{}.bak", base.display()))];
+    if version == "26.3" {
+        candidates.push(home().join("Scaricati/glacier-client/luka-noxil-26.3/build/noxil-26.3.jar"));
+    }
+    for candidate in candidates {
+        if candidate.is_file() {
+            if std::fs::copy(&candidate, &stored).is_ok() {
+                return Some(stored);
+            }
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+/// Mods that belong to a version/renderer combination. Switching renderer or
+/// version replaces the previous set instead of stacking two renderers.
+fn renderer_set(version: &str, renderer: &str) -> Vec<&'static str> {
+    let vulkan = renderer.eq_ignore_ascii_case("vulkan");
+    if version == "1.7.10" {
+        return if vulkan {
+            vec![
+                "wx17t6U9", // pylon (vulkan renderer)
+                "Ha28R6CL", // fabric language kotlin
+            ]
+        } else {
+            Vec::new()
+        };
+    }
+    if version == "26.3" {
+        return vec![
+            "AANobbMI", // sodium
+            "P7dR8mSH", // fabric api
+            "gvQqBUqZ", // lithium
+            "uXXizFIs", // ferrite core
+            "vSEH8hcb", // krypton
+        ];
+    }
+    if vulkan {
+        vec![
+            "wx17t6U9", // pylon (vulkan renderer)
+            "Ha28R6CL", // fabric language kotlin
+        ]
+    } else {
+        vec![
+            "QRMV06RW", // argentum
+            "Tc8Lbsu7", // argentum extras
+            "z4ctq7MO", // cera
+            "lpiIRiAZ", // legacy lwjgl3
+            "EHGtwpJv", // ornithe standard libraries
+        ]
+    }
+}
+
+fn managed_prefix(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    [
+        "noxil-",
+        "argentum",
+        "cera-",
+        "legacy-lwjgl3",
+        "pylon-",
+        "astatine",
+        "fabric-language-kotlin",
+        "customsky",
+        "customcolors",
+        "ornithe-standard-libraries",
+        "fabric-api",
+        "sodium",
+        "lithium",
+        "krypton",
+        "ferritecore",
+        "dynamic-fps",
+    ]
+    .iter()
+    .any(|prefix| lower.starts_with(prefix))
+}
+
+/// Copies the modified Noxil jar (only for 1.7.10 / 1.8.9 / 26.3) and installs
+/// the renderer-appropriate mod set for the instance.
+fn seed_instance(inst: &Instance, renderer: &str, logs: &Logs) -> Result<(), String> {
+    std::fs::create_dir_all(inst.mods_dir()).ok();
+    // Fast launch: nothing to do when this instance already holds this set.
+    let marker = inst.dir().join(".noxil-content.json");
+    if let Ok(text) = std::fs::read_to_string(&marker) {
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) {
+            let same_version =
+                value.get("version").and_then(|v| v.as_str()) == Some(inst.mc_version.as_str());
+            let same_renderer =
+                value.get("renderer").and_then(|v| v.as_str()) == Some(renderer);
+            if same_version && same_renderer {
+                return Ok(());
+            }
+        }
+    }
+    if !supported_version(&inst.mc_version) {
+        log_line(
+            logs,
+            Level::Warn,
+            format!("The Noxil jar only exists for 1.7.10, 1.8.9 and 26.3 (this instance is {})", inst.mc_version),
+        );
+        return Ok(());
+    }
+
+    let mut keep: Vec<String> = Vec::new();
+    match bundled_jar(&inst.mc_version) {
+        Some(jar) => {
+            let name = jar
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "noxil.jar".into());
+            keep.push(name.clone());
+            let destination = inst.mods_dir().join(&name);
+            if !destination.is_file() {
+                match std::fs::copy(&jar, &destination) {
+                    Ok(_) => log_line(
+                        logs,
+                        Level::Ok,
+                        format!("Noxil jar installed for {}", inst.mc_version),
+                    ),
+                    Err(error) => log_line(
+                        logs,
+                        Level::Warn,
+                        format!("Noxil jar copy failed: {}", error),
+                    ),
+                }
+            }
+        }
+        None => log_line(
+            logs,
+            Level::Warn,
+            format!("No Noxil jar available for {}", inst.mc_version),
+        ),
+    }
+
+    for project in renderer_set(&inst.mc_version, renderer) {
+        let file = match modrinth::latest_file(project, &inst.mc_version, &inst.loader) {
+            Ok(file) => file,
+            Err(error) => {
+                log_line(logs, Level::Warn, format!("{}: {}", project, error));
+                continue;
+            }
+        };
+        keep.push(file.filename.clone());
+        let destination = inst.mods_dir().join(&file.filename);
+        if destination.is_file() {
+            continue;
+        }
+        log_line(logs, Level::Info, format!("Downloading {}", file.filename));
+        let logger = logs.clone();
+        let name = file.filename.clone();
+        let result = http::download(&file.url, &destination, |done, total| {
+            if total > 0 && done == total {
+                log_line(&logger, Level::Ok, format!("Installed {}", name));
+            }
+        });
+        if let Err(error) = result {
+            log_line(
+                logs,
+                Level::Warn,
+                format!("{} download failed: {}", file.filename, error),
+            );
+        }
+    }
+
+    // Drop managed mods from another version or the other renderer.
+    if let Ok(entries) = std::fs::read_dir(inst.mods_dir()) {
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !name.ends_with(".jar") || !managed_prefix(&name) {
+                continue;
+            }
+            if keep.iter().any(|kept| *kept == name) {
+                continue;
+            }
+            if std::fs::remove_file(entry.path()).is_ok() {
+                log_line(logs, Level::Info, format!("Removed {}", name));
+            }
+        }
+    }
+    let body = serde_json::json!({ "version": inst.mc_version, "renderer": renderer });
+    let _ = paths::write(&marker, body.to_string().as_bytes());
+    Ok(())
+}
+
+// ------------------------------------------------------------------- app ----
+
+struct App {
+    page: Page,
+    anim: f32,
+    time: f32,
+    particles: Vec<Particle>,
+    config: config::Config,
+    instances: Vec<Instance>,
+    selected: usize,
+    session: Option<auth::Session>,
+    head: Option<egui::TextureHandle>,
+    skin: Option<egui::TextureHandle>,
+    skin_slim: bool,
+    skin_legacy: bool,
+    skin_anim: f32,
+    /// Smoothed look direction of the 3D character, -1..1 per axis, driven by the pointer.
+    skin_yaw: f32,
+    skin_pitch: f32,
+    greeting_index: usize,
+    greeting_timer: f32,
+    greet_hold: f32,
+    greetings: Vec<&'static str>,
+    campfire_anim: f32,
+    fire_frames: Vec<egui::TextureHandle>,
+    bg: Option<egui::TextureHandle>,
+    bg_size: Vec2,
+    login_open: bool,
+    login_code: Option<(String, String)>,
+    login_status: Option<String>,
+    login_busy: bool,
+    query: String,
+    last_query: String,
+    tab: usize,
+    mods_view: ModsView,
+    installed_mods: Vec<InstalledMod>,
+    delete_confirm: Option<String>,
+    hits: Vec<modrinth::ModHit>,
+    searching: bool,
+    live: bool,
+    status: String,
+    gen: u64,
+    pending: Option<Instant>,
+    textures: HashMap<String, egui::TextureHandle>,
+    inflight: HashSet<String>,
+    installed: Vec<(String, String)>,
+    progress: HashMap<String, f32>,
+    logs: Logs,
+    launch_state: Arc<Mutex<LaunchState>>,
+    launching: Arc<AtomicBool>,
+    game_pid: Arc<Mutex<Option<u32>>>,
+    log_tex: Option<egui::TextureHandle>,
+    search_version: String,
+    search_loader: String,
+    tx: Sender<Msg>,
+    rx: Receiver<Msg>,
+    toasts: Vec<Toast>,
+    config_open: bool,
+    instance_picker: bool,
+    draft: Instance,
+    ram_draft: u32,
+    java_draft: String,
+    console_seen: usize,
+    fast_busy: bool,
+    glow: Option<egui::TextureHandle>,
+}
+
+impl App {
+    fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        install_fonts(&cc.egui_ctx);
+        style(&cc.egui_ctx);
+        let config = config::Config::load();
+        let mut instances = instance::list_instances();
+        if instances.is_empty() {
+            instances.push(instance::create_instance("26.3", "26.3", ""));
+        }
+        let selected = instances
+            .iter()
+            .position(|i| i.name == config.active_instance)
+            .or_else(|| instances.iter().position(|i| i.name == "26.3"))
+            .unwrap_or(0);
+        let (tx, rx) = channel();
+        let stored_session = load_session();
+
+        let mut particles = Vec::new();
+        for i in 0..64 {
+            let seed = (i as f32 * 37.13).sin().abs();
+            particles.push(Particle {
+                x: (i as f32 * 0.618).fract(),
+                y: (i as f32 * 0.377).fract(),
+                speed: 6.0 + seed * 22.0,
+                size: 0.8 + seed * 1.8,
+                drift: 6.0 + seed * 18.0,
+                phase: seed * 6.28,
+            });
+        }
+
+        let logs: Logs = Arc::new(Mutex::new(Vec::new()));
+        log_line(&logs, Level::Info, "Noxil launcher ready");
+
+        let glow = cc.egui_ctx.load_texture(
+            "noxil-glow",
+            glow_image(),
+            egui::TextureOptions::LINEAR,
+        );
+        let log_tex = cc.egui_ctx.load_texture(
+            "noxil-log",
+            log_image(),
+            egui::TextureOptions::NEAREST,
+        );
+        // Animated campfire frames cut from the bundled night art. The files
+        // are 2K, but the GPU copy is kept small enough to stay light.
+        let mut fire_frames = Vec::with_capacity(FIRE_FRAMES.len());
+        for (index, bytes) in FIRE_FRAMES.iter().enumerate() {
+            if let Ok(image) = image::load_from_memory(bytes) {
+                let rgba = image.to_rgba8();
+                let small = image::imageops::resize(
+                    &rgba,
+                    680,
+                    880,
+                    image::imageops::FilterType::Nearest,
+                );
+                let pixels = small
+                    .pixels()
+                    .map(|p| Color32::from_rgba_unmultiplied(p[0], p[1], p[2], p[3]))
+                    .collect();
+                let color = egui::ColorImage {
+                    size: [680, 880],
+                    pixels,
+                };
+                fire_frames.push(cc.egui_ctx.load_texture(
+                    format!("noxil-fire-{}", index),
+                    color,
+                    egui::TextureOptions::LINEAR,
+                ));
+            }
+        }
+        // Night scene background bundled with the launcher.
+        let mut bg = None;
+        let mut bg_size = Vec2::new(1392.0, 752.0);
+        if let Ok(image) = image::load_from_memory(include_bytes!("../assets/background.jpg")) {
+            let rgba = image.to_rgba8();
+            let (w, h) = rgba.dimensions();
+            bg_size = Vec2::new(w as f32, h as f32);
+            let pixels = rgba
+                .pixels()
+                .map(|p| Color32::from_rgba_unmultiplied(p[0], p[1], p[2], p[3]))
+                .collect();
+            let color = egui::ColorImage {
+                size: [w as usize, h as usize],
+                pixels,
+            };
+            bg = Some(cc.egui_ctx.load_texture(
+                "noxil-night",
+                color,
+                egui::TextureOptions::LINEAR,
+            ));
+        }
+        let mut app = Self {
+            glow: Some(glow),
+            log_tex: Some(log_tex),
+            bg,
+            bg_size,
+            page: Page::Home,
+            anim: 0.0,
+            time: 0.0,
+            particles,
+            config,
+            instances,
+            selected,
+            session: stored_session,
+            head: None,
+            skin: None,
+            skin_slim: false,
+            skin_legacy: false,
+            skin_anim: 0.0,
+            skin_yaw: 0.0,
+            skin_pitch: 0.0,
+            greeting_index: 0,
+            greeting_timer: 0.0,
+            greet_hold: 0.0,
+            greetings: vec![
+                "Good morning!",
+                "Time to play!",
+                "Welcome back!",
+                "Ready to adventure?",
+                "Noxil Client awaits!",
+                "Have fun!",
+            ],
+            campfire_anim: 0.0,
+            fire_frames,
+            login_open: false,
+            login_code: None,
+            login_status: None,
+            login_busy: false,
+            query: String::new(),
+            last_query: String::new(),
+            tab: 0,
+            mods_view: ModsView::Search,
+            installed_mods: Vec::new(),
+            delete_confirm: None,
+            hits: Vec::new(),
+            searching: false,
+            live: false,
+            status: String::new(),
+            gen: 0,
+            pending: None,
+            textures: HashMap::new(),
+            inflight: HashSet::new(),
+            installed: Vec::new(),
+            progress: HashMap::new(),
+            logs,
+            launch_state: Arc::new(Mutex::new(LaunchState::Idle)),
+            launching: Arc::new(AtomicBool::new(false)),
+            game_pid: Arc::new(Mutex::new(None)),
+            search_version: String::new(),
+            search_loader: String::new(),
+            tx,
+            rx,
+            toasts: Vec::new(),
+            config_open: false,
+            instance_picker: false,
+            draft: Instance::default(),
+            ram_draft: 4096,
+            java_draft: String::new(),
+            console_seen: 0,
+            fast_busy: false,
+        };
+        let default = app.current();
+        app.ram_draft = app.config.ram_mb;
+        app.java_draft = app.config.java_path.clone();
+        app.draft = default.clone();
+        app.selected = app.selected.min(app.instances.len().saturating_sub(1));
+        app.save_active();
+        if let Some(session) = app.session.clone() {
+            app.fetch_head(&session);
+        }
+        // Say hello a few seconds after the launcher opens, signed in or not.
+        app.greeting_timer = 14.0;
+        // Show the skin already in the wardrobe while signed out.
+        if !app.config.skin_path.is_empty() {
+            if let Ok(bytes) = std::fs::read(&app.config.skin_path) {
+                if let Some(image) = face_image(&bytes) {
+                    app.head = Some(cc.egui_ctx.load_texture(
+                        "local-head",
+                        image,
+                        Default::default(),
+                    ));
+                }
+                if let Some((image, slim, legacy)) = skin_image(&bytes) {
+                    app.skin = Some(cc.egui_ctx.load_texture(
+                        "local-skin",
+                        image,
+                        egui::TextureOptions::NEAREST,
+                    ));
+                    app.skin_slim = slim;
+                    app.skin_legacy = legacy;
+                }
+            }
+        }
+        // Put the modified Noxil jar and the performance set in place right away.
+        {
+            let inst = app.current();
+            let logs = app.logs.clone();
+            let renderer = app.config.renderer.clone();
+            std::thread::spawn(move || {
+                let _ = seed_instance(&inst, &renderer, &logs);
+            });
+        }
+        // Fast launch: build the cached launch plan in the background at start,
+        // so the first Play does not wait on it.
+        if app.config.insta_launch {
+            app.prepare_fast();
+        }
+        app
+    }
+
+    fn save_active(&mut self) {
+        if let Some(inst) = self.instances.get(self.selected) {
+            self.config.active_instance = inst.name.clone();
+            self.config.mc_version = inst.mc_version.clone();
+            self.config.loader = inst.loader.clone();
+            self.config.save();
+        }
+        self.refresh_installed();
+    }
+
+    fn current(&self) -> Instance {
+        self.instances
+            .get(self.selected)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Folder that the current tab installs into and reads from.
+    fn content_dir(&self) -> PathBuf {
+        let inst = self.current();
+        match self.tab {
+            2 => inst.dir().join("resourcepacks"),
+            3 => inst.dir().join("shaderpacks"),
+            _ => inst.mods_dir(),
+        }
+    }
+
+    /// Scan the current instance folder so existing jars show their own icon
+    /// and so Modrinth cards can say "Installed" without downloading again.
+    fn refresh_installed(&mut self) {
+        self.delete_confirm = None;
+        let dir = self.content_dir();
+        let mut mods = Vec::new();
+        if let Ok(entries) = std::fs::read_dir(&dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if !path.is_file() {
+                    continue;
+                }
+                let file = path
+                    .file_name()
+                    .map(|n| n.to_string_lossy().to_ascii_lowercase())
+                    .unwrap_or_default();
+                let is_content = file.ends_with(".jar")
+                    || file.ends_with(".zip")
+                    || file.ends_with(".jar.disabled")
+                    || file.ends_with(".zip.disabled");
+                if !is_content {
+                    continue;
+                }
+                mods.push(read_installed_mod(&path));
+            }
+        }
+        mods.sort_by(|a, b| {
+            b.enabled
+                .cmp(&a.enabled)
+                .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+                .then_with(|| a.file.cmp(&b.file))
+        });
+        self.installed = mods
+            .iter()
+            .map(|m| (m.file.clone(), "content".into()))
+            .collect();
+        self.installed_mods = mods;
+    }
+
+    /// Rename a jar to `.disabled` so Minecraft stops loading it, or back.
+    fn toggle_mod(&mut self, file: &str) {
+        let path = self.content_dir().join(file);
+        if !path.is_file() {
+            self.refresh_installed();
+            return;
+        }
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let disabling = !name.ends_with(".disabled");
+        let target_name = if disabling {
+            format!("{}.disabled", name)
+        } else {
+            name.trim_end_matches(".disabled").to_string()
+        };
+        let target = path.with_file_name(&target_name);
+        if target.exists() {
+            self.toast(Level::Warn, format!("{} already exists", target_name));
+            return;
+        }
+        match std::fs::rename(&path, &target) {
+            Ok(_) => {
+                if disabling {
+                    self.toast(Level::Info, format!("Disabled {}", name));
+                } else {
+                    self.toast(Level::Ok, format!("Enabled {}", target_name));
+                }
+            }
+            Err(error) => {
+                self.toast(Level::Warn, format!("Could not update mod: {}", error));
+            }
+        }
+        self.refresh_installed();
+    }
+
+    fn delete_mod(&mut self, file: &str) {
+        let path = self.content_dir().join(file);
+        match std::fs::remove_file(&path) {
+            Ok(_) => self.toast(
+                Level::Ok,
+                format!("Deleted {}", file.trim_end_matches(".disabled")),
+            ),
+            Err(error) => self.toast(Level::Warn, format!("Delete failed: {}", error)),
+        }
+        self.delete_confirm = None;
+        self.refresh_installed();
+    }
+
+    /// True when this Modrinth project already has a jar in the instance.
+    fn hit_installed(&self, hit: &modrinth::ModHit) -> bool {
+        let slug = hit.slug.to_lowercase();
+        let project = hit.id.to_lowercase();
+        let flat_name: String = hit
+            .name
+            .to_lowercase()
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .collect();
+        self.installed_mods.iter().any(|m| {
+            let file = m.file.to_lowercase();
+            let mod_id = m.id.to_lowercase();
+            let flat_file: String = file.chars().filter(|c| c.is_alphanumeric()).collect();
+            let flat_mod: String = m
+                .name
+                .to_lowercase()
+                .chars()
+                .filter(|c| c.is_alphanumeric())
+                .collect();
+            (!slug.is_empty() && (file.contains(&slug) || mod_id == slug))
+                || (!project.is_empty() && (file.contains(&project) || mod_id == project))
+                || (!flat_name.is_empty()
+                    && (flat_mod == flat_name || flat_file.contains(&flat_name)))
+        })
+    }
+
+    fn mod_icon(
+        &mut self,
+        ctx: &egui::Context,
+        m: &InstalledMod,
+    ) -> Option<egui::TextureHandle> {
+        let key = format!("jar-icon:{}", m.file);
+        if let Some(texture) = self.textures.get(&key) {
+            return Some(texture.clone());
+        }
+        let image = m.icon.clone()?;
+        let texture = ctx.load_texture(key.clone(), image, egui::TextureOptions::NEAREST);
+        self.textures.insert(key, texture.clone());
+        Some(texture)
+    }
+
+    fn installed_list(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(format!(
+                    "{} installed",
+                    self.installed_mods.len()
+                ))
+                .size(10.5)
+                .color(DIM),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add(ghost_button("Refresh")).clicked() {
+                    self.refresh_installed();
+                }
+                if ui.add(ghost_button("Open folder")).clicked() {
+                    open_in_file_manager(&self.content_dir());
+                }
+            });
+        });
+        ui.add_space(8.0);
+
+        if self.installed_mods.is_empty() {
+            ui.label(
+                RichText::new(
+                    "Nothing installed in this instance yet. Install one from Modrinth.",
+                )
+                .size(11.0)
+                .color(DIM),
+            );
+            return;
+        }
+
+        let rows = self.installed_mods.clone();
+        egui::ScrollArea::vertical()
+            .id_salt("installed-scroll")
+            .auto_shrink([false, false])
+            .max_height(ui.available_height())
+            .show(ui, |ui| {
+                for m in rows {
+                    let (rect, response) = ui.allocate_exact_size(
+                        Vec2::new(ui.available_width(), 54.0),
+                        Sense::hover(),
+                    );
+                    let painter = ui.painter().with_clip_rect(rect);
+                    painter.rect_filled(
+                        rect,
+                        Rounding::ZERO,
+                        if response.hovered() { CARD_HOVER } else { CARD },
+                    );
+                    painter.rect_stroke(rect, Rounding::ZERO, Stroke::new(1.0, LINE));
+
+                    let icon_rect = Rect::from_min_size(
+                        rect.left_top() + Vec2::new(10.0, 9.0),
+                        Vec2::splat(36.0),
+                    );
+                    match self.mod_icon(ui.ctx(), &m) {
+                        Some(texture) => {
+                            painter.image(texture.id(), icon_rect, uv_full(), Color32::WHITE);
+                        }
+                        None => {
+                            painter.rect_filled(icon_rect, Rounding::ZERO, CARD_HOVER);
+                            let initial = m
+                                .name
+                                .chars()
+                                .next()
+                                .unwrap_or('?')
+                                .to_uppercase()
+                                .to_string();
+                            painter.text(
+                                icon_rect.center(),
+                                Align2::CENTER_CENTER,
+                                initial,
+                                FontId::proportional(16.0),
+                                MUTED,
+                            );
+                        }
+                    }
+
+                    let confirming = self.delete_confirm.as_deref() == Some(m.file.as_str());
+                    let cy = rect.center().y;
+                    let delete_rect = Rect::from_min_size(
+                        egui::pos2(rect.right() - 68.0, cy - 12.0),
+                        Vec2::new(58.0, 24.0),
+                    );
+                    let cancel_rect = if confirming {
+                        Some(Rect::from_min_size(
+                            egui::pos2(delete_rect.left() - 60.0, cy - 12.0),
+                            Vec2::new(54.0, 24.0),
+                        ))
+                    } else {
+                        None
+                    };
+                    let toggle_right = cancel_rect
+                        .map(|r| r.left())
+                        .unwrap_or_else(|| delete_rect.left())
+                        - 6.0;
+                    let toggle_rect = Rect::from_min_size(
+                        egui::pos2(toggle_right - 66.0, cy - 12.0),
+                        Vec2::new(66.0, 24.0),
+                    );
+                    let text_width = (toggle_rect.left() - icon_rect.right() - 18.0).max(60.0);
+
+                    painter.text(
+                        icon_rect.right_top() + Vec2::new(10.0, 2.0),
+                        Align2::LEFT_TOP,
+                        truncate(ui.ctx(), &m.name, 11.5, text_width),
+                        FontId::proportional(11.5),
+                        if m.enabled { TEXT } else { MUTED },
+                    );
+                    let shown_file = m.file.trim_end_matches(".disabled");
+                    let meta = if m.version.is_empty() {
+                        format!("{}  ·  {}", human(m.size), shown_file)
+                    } else {
+                        format!("v{}  ·  {}  ·  {}", m.version, human(m.size), shown_file)
+                    };
+                    painter.text(
+                        icon_rect.right_top() + Vec2::new(10.0, 20.0),
+                        Align2::LEFT_TOP,
+                        truncate(ui.ctx(), &meta, 9.5, text_width),
+                        FontId::proportional(9.5),
+                        if m.enabled {
+                            DIM
+                        } else {
+                            Color32::from_rgb(190, 150, 90)
+                        },
+                    );
+
+                    let toggle = ui.interact(
+                        toggle_rect,
+                        egui::Id::new(("mod-toggle", m.file.clone())),
+                        Sense::click(),
+                    );
+                    let toggle_fill = if toggle.hovered() {
+                        Color32::from_rgb(30, 30, 38)
+                    } else if m.enabled {
+                        CARD_HOVER
+                    } else {
+                        Color32::from_rgb(34, 92, 62)
+                    };
+                    painter.rect_filled(toggle_rect, Rounding::ZERO, toggle_fill);
+                    painter.rect_stroke(toggle_rect, Rounding::ZERO, Stroke::new(1.0, LINE));
+                    painter.text(
+                        toggle_rect.center(),
+                        Align2::CENTER_CENTER,
+                        if m.enabled { "Disable" } else { "Enable" },
+                        FontId::proportional(9.5),
+                        if m.enabled { MUTED } else { Color32::WHITE },
+                    );
+
+                    let delete = ui.interact(
+                        delete_rect,
+                        egui::Id::new(("mod-delete", m.file.clone())),
+                        Sense::click(),
+                    );
+                    let delete_fill = if confirming {
+                        Color32::from_rgb(120, 34, 34)
+                    } else if delete.hovered() {
+                        Color32::from_rgb(54, 24, 26)
+                    } else {
+                        CARD_HOVER
+                    };
+                    painter.rect_filled(delete_rect, Rounding::ZERO, delete_fill);
+                    painter.rect_stroke(delete_rect, Rounding::ZERO, Stroke::new(1.0, LINE));
+                    painter.text(
+                        delete_rect.center(),
+                        Align2::CENTER_CENTER,
+                        if confirming { "Confirm" } else { "Delete" },
+                        FontId::proportional(9.5),
+                        if confirming {
+                            Color32::WHITE
+                        } else {
+                            Color32::from_rgb(236, 120, 120)
+                        },
+                    );
+
+                    if let Some(cancel_rect) = cancel_rect {
+                        let cancel = ui.interact(
+                            cancel_rect,
+                            egui::Id::new(("mod-cancel", m.file.clone())),
+                            Sense::click(),
+                        );
+                        painter.rect_filled(
+                            cancel_rect,
+                            Rounding::ZERO,
+                            if cancel.hovered() { CARD_HOVER } else { CARD },
+                        );
+                        painter.rect_stroke(cancel_rect, Rounding::ZERO, Stroke::new(1.0, LINE));
+                        painter.text(
+                            cancel_rect.center(),
+                            Align2::CENTER_CENTER,
+                            "Cancel",
+                            FontId::proportional(9.5),
+                            MUTED,
+                        );
+                        if cancel.clicked() {
+                            self.delete_confirm = None;
+                        }
+                    }
+
+                    if toggle.clicked() {
+                        self.toggle_mod(&m.file);
+                    } else if delete.clicked() {
+                        if confirming {
+                            self.delete_mod(&m.file);
+                        } else {
+                            self.delete_confirm = Some(m.file.clone());
+                        }
+                    }
+                    ui.add_space(6.0);
+                }
+            });
+    }
+
+    fn toast(&mut self, level: Level, text: impl Into<String>) {
+        self.toasts.push(Toast {
+            text: text.into(),
+            level,
+            born: self.time,
+        });
+        if self.toasts.len() > 4 {
+            self.toasts.remove(0);
+        }
+    }
+    fn go(&mut self, page: Page) {
+        if self.page != page {
+            self.page = page;
+            self.anim = 0.0;
+            self.config_open = false;
+            self.instance_picker = false;
+            if page == Page::Mods && self.hits.is_empty() {
+                self.start_search();
+            }
+        }
+    }
+
+    fn launch_status(&self) -> LaunchState {
+        self.launch_state.lock().unwrap().clone()
+    }
+
+    fn start_search(&mut self) {
+        self.gen += 1;
+        let generation = self.gen;
+        self.searching = true;
+        let tx = self.tx.clone();
+        let query = self.query.clone();
+        let inst = self.current();
+        self.search_version = inst.mc_version.clone();
+        self.search_loader = inst.loader.clone();
+        let project_type = match self.tab {
+            1 => "modpack",
+            2 => "resourcepack",
+            3 => "shader",
+            _ => "mod",
+        };
+        std::thread::spawn(move || {
+            match modrinth::search(&query, &inst.mc_version, &inst.loader, project_type, 24) {
+                Ok(hits) => {
+                    let _ = tx.send(Msg::Search(generation, hits));
+                }
+                Err(error) => {
+                    let _ = tx.send(Msg::SearchError(generation, error));
+                }
+            }
+        });
+    }
+
+    fn game_alive(&self) -> bool {
+        let pid = *self.game_pid.lock().unwrap();
+        match pid {
+            #[cfg(target_os = "linux")]
+            Some(pid) => {
+                // A reaped process disappears; a zombie stays in /proc until
+                // its parent waits, so treat the Z state as already stopped.
+                match std::fs::read_to_string(format!("/proc/{}/stat", pid)) {
+                    Ok(stat) => match stat.rfind(')') {
+                        Some(end) => !stat[end + 1..].trim_start().starts_with('Z'),
+                        None => true,
+                    },
+                    Err(_) => false,
+                }
+            }
+            #[cfg(not(target_os = "linux"))]
+            Some(_) => true,
+            None => false,
+        }
+    }
+
+    fn stop_game(&mut self) {
+        let pid = *self.game_pid.lock().unwrap();
+        let Some(pid) = pid else {
+            return;
+        };
+        #[cfg(target_os = "linux")]
+        {
+            let _ = std::process::Command::new("kill")
+                .arg(pid.to_string())
+                .spawn();
+        }
+        #[cfg(target_os = "windows")]
+        {
+            let _ = std::process::Command::new("taskkill")
+                .args(["/PID", &pid.to_string(), "/T", "/F"])
+                .spawn();
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let _ = std::process::Command::new("kill")
+                .arg(pid.to_string())
+                .spawn();
+        }
+        *self.game_pid.lock().unwrap() = None;
+        *self.launch_state.lock().unwrap() = LaunchState::Idle;
+        log_line(
+            &self.logs,
+            Level::Warn,
+            format!("Stopping Minecraft (PID {})", pid),
+        );
+        self.toast(Level::Info, "Minecraft stopped");
+    }
+
+    fn play(&mut self) {
+        if self.launching.load(Ordering::Relaxed) || self.game_alive() {
+            return;
+        }
+        let inst = self.current();
+        let mut cfg = self.config.clone();
+        if let Some(session) = &self.session {
+            cfg.username = session.username.clone();
+            cfg.access_token = session.access_token.clone();
+            cfg.microsoft_uuid = session.uuid.clone();
+        }
+        if cfg.username.trim().is_empty() {
+            cfg.username = "Player".into();
+        }
+        self.config = cfg.clone();
+        self.config.save();
+
+        self.launching.store(true, Ordering::Relaxed);
+        *self.launch_state.lock().unwrap() = LaunchState::Preparing;
+        let logs = self.logs.clone();
+        let state = self.launch_state.clone();
+        let flag = self.launching.clone();
+        let game_pid = self.game_pid.clone();
+        std::thread::spawn(move || {
+            log_line(
+                &logs,
+                Level::Info,
+                format!("Preparing {} · {} · {}", inst.name, inst.mc_version, inst.loader),
+            );
+            if let Err(error) = seed_instance(&inst, &cfg.renderer, &logs) {
+                log_line(&logs, Level::Warn, format!("Content setup: {}", error));
+            }
+            *state.lock().unwrap() = LaunchState::Running;
+            log_line(&logs, Level::Info, "Resolving Minecraft and loader files");
+            let logger = logs.clone();
+            let log = move |line: String| log_line(&logger, Level::Info, line);
+            let result = launch::launch(&inst, &cfg, log, false, false);
+            if result.ok {
+                let pid = result.pid.unwrap_or(0);
+                *game_pid.lock().unwrap() = result.pid;
+                log_line(&logs, Level::Ok, format!("Minecraft started (PID {})", pid));
+                *state.lock().unwrap() = LaunchState::Done(format!("Minecraft running · PID {}", pid));
+            } else {
+                log_line(&logs, Level::Warn, format!("Launch failed: {}", result.error));
+                *state.lock().unwrap() = LaunchState::Failed(result.error.clone());
+            }
+            flag.store(false, Ordering::Relaxed);
+        });
+    }
+
+    fn prepare_fast(&mut self) {
+        if self.fast_busy {
+            return;
+        }
+        let inst = self.current();
+        let mut cfg = self.config.clone();
+        cfg.insta_launch = false;
+        if let Some(session) = &self.session {
+            cfg.username = session.username.clone();
+            cfg.access_token = session.access_token.clone();
+            cfg.microsoft_uuid = session.uuid.clone();
+        }
+        self.fast_busy = true;
+        let logs = self.logs.clone();
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            log_line(&logs, Level::Info, "Building the fast launch cache");
+            let logger = logs.clone();
+            let log = move |line: String| log_line(&logger, Level::Info, line);
+            let result = launch::launch(&inst, &cfg, log, true, false);
+            if result.ok {
+                log_line(&logs, Level::Ok, "Fast launch cache ready");
+            } else {
+                log_line(
+                    &logs,
+                    Level::Warn,
+                    format!("Fast launch cache failed: {}", result.error),
+                );
+            }
+            let _ = tx.send(Msg::Installed(String::new()));
+        });
+    }
+
+    fn start_login(&mut self) {
+        self.login_open = true;
+        self.login_busy = true;
+        self.login_code = None;
+        self.login_status = Some("Contacting Microsoft…".into());
+        let tx = self.tx.clone();
+        std::thread::spawn(move || match auth::DeviceFlow::start() {
+            Ok(mut flow) => {
+                let _ = tx.send(Msg::LoginCode(
+                    flow.user_code.clone(),
+                    flow.verification_url.clone(),
+                ));
+                loop {
+                    match flow.poll() {
+                        auth::PollResult::Pending => {
+                            std::thread::sleep(Duration::from_millis(900))
+                        }
+                        auth::PollResult::Success(session) => {
+                            let _ = tx.send(Msg::LoginDone(session));
+                            break;
+                        }
+                        auth::PollResult::Failed(error) => {
+                            let _ = tx.send(Msg::LoginError(error));
+                            break;
+                        }
+                    }
+                }
+            }
+            Err(error) => {
+                let _ = tx.send(Msg::LoginError(error));
+            }
+        });
+    }
+
+    fn fetch_head(&self, session: &auth::Session) {
+        if session.skin_url.is_empty() {
+            return;
+        }
+        let tx = self.tx.clone();
+        let url = session.skin_url.clone();
+        std::thread::spawn(move || {
+            if let Ok(bytes) = http::get_bytes(&url) {
+                if let Some(image) = face_image(&bytes) {
+                    let _ = tx.send(Msg::Head(image));
+                }
+                // Also load the full skin for the animated 3D preview.
+                if let Some((image, slim, legacy)) = skin_image(&bytes) {
+                    let _ = tx.send(Msg::Skin(image, slim, legacy));
+                }
+            }
+        });
+    }
+
+    fn skin_preview(&mut self, ui: &mut egui::Ui) {
+        let width = ui.available_width();
+        let height = (width * 0.95).clamp(210.0, 320.0);
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
+        let painter = ui.painter().with_clip_rect(rect.expand(8.0));
+        let center = rect.center() + Vec2::new(0.0, 8.0);
+
+        // Halo behind the character and a soft shadow on the floor.
+        if let Some(glow) = &self.glow {
+            painter.image(
+                glow.id(),
+                egui::Rect::from_center_size(center, Vec2::splat(rect.height() * 1.15)),
+                uv_full(),
+                alpha(Color32::from_rgb(74, 92, 150), 45),
+            );
+            painter.image(
+                glow.id(),
+                egui::Rect::from_center_size(
+                    egui::pos2(rect.center().x, rect.bottom() - 6.0),
+                    Vec2::new(rect.height() * 0.52, rect.height() * 0.14),
+                ),
+                uv_full(),
+                alpha(Color32::BLACK, 170),
+            );
+        }
+
+        let greeting = self.greet_hold > 0.0 && self.session.is_some();
+        let ramp = if greeting {
+            ((5.0 - self.greet_hold).min(0.45) / 0.45).min(1.0)
+                * (self.greet_hold.min(0.6) / 0.6)
+        } else {
+            0.0
+        };
+
+        if let Some(texture) = &self.skin {
+            let t = self.time;
+            let yaw = 0.30 * (t * 0.55).sin();
+            let pitch: f32 = -0.035;
+            let bob = (t * 1.7).sin() * 0.35;
+            let sway = (t * 1.2).sin();
+            let wave = if greeting {
+                -2.15 + (t * 9.0).sin() * 0.30 * ramp
+            } else {
+                0.05 * sway
+            };
+            let arm_w = if self.skin_slim { 3.0 } else { 4.0 };
+            let vdiv = if self.skin_legacy { 32.0 } else { 64.0 };
+
+            let head_uv = box_uvs(0.0, 0.0, 8.0, 8.0, 8.0, vdiv);
+            let torso_uv = box_uvs(16.0, 16.0, 8.0, 12.0, 4.0, vdiv);
+            let right_arm_uv = box_uvs(40.0, 16.0, arm_w, 12.0, 4.0, vdiv);
+            let left_arm_uv = if self.skin_legacy {
+                right_arm_uv
+            } else {
+                box_uvs(32.0, 48.0, arm_w, 12.0, 4.0, vdiv)
+            };
+            let right_leg_uv = box_uvs(0.0, 16.0, 4.0, 12.0, 4.0, vdiv);
+            let left_leg_uv = if self.skin_legacy {
+                right_leg_uv
+            } else {
+                box_uvs(16.0, 48.0, 4.0, 12.0, 4.0, vdiv)
+            };
+
+            let arm_x = 4.0 + arm_w * 0.5;
+            let mut faces: Vec<Face> = Vec::with_capacity(36);
+            push_box(
+                &mut faces,
+                Pt3::new(0.0, 28.0, 0.0),
+                Pt3::new(8.0, 8.0, 8.0),
+                Pt3::new(0.0, 24.0, 0.0),
+                0.0,
+                0.05 * sway,
+                head_uv,
+            );
+            push_box(
+                &mut faces,
+                Pt3::new(0.0, 18.0, 0.0),
+                Pt3::new(8.0, 12.0, 4.0),
+                Pt3::new(0.0, 24.0, 0.0),
+                0.0,
+                0.0,
+                torso_uv,
+            );
+            push_box(
+                &mut faces,
+                Pt3::new(-arm_x, 18.0, 0.0),
+                Pt3::new(arm_w, 12.0, 4.0),
+                Pt3::new(-arm_x, 24.0, 0.0),
+                wave,
+                0.0,
+                right_arm_uv,
+            );
+            push_box(
+                &mut faces,
+                Pt3::new(arm_x, 18.0, 0.0),
+                Pt3::new(arm_w, 12.0, 4.0),
+                Pt3::new(arm_x, 24.0, 0.0),
+                -0.05 * sway,
+                0.0,
+                left_arm_uv,
+            );
+            push_box(
+                &mut faces,
+                Pt3::new(-2.0, 6.0, 0.0),
+                Pt3::new(4.0, 12.0, 4.0),
+                Pt3::new(-2.0, 12.0, 0.0),
+                0.0,
+                0.05 * sway,
+                right_leg_uv,
+            );
+            push_box(
+                &mut faces,
+                Pt3::new(2.0, 6.0, 0.0),
+                Pt3::new(4.0, 12.0, 4.0),
+                Pt3::new(2.0, 12.0, 0.0),
+                0.0,
+                -0.05 * sway,
+                left_leg_uv,
+            );
+
+            let (yaw_s, yaw_c) = yaw.sin_cos();
+            let (pitch_s, pitch_c) = pitch.sin_cos();
+            let light = Pt3::new(-0.35, 0.72, 0.60);
+            let ll = (light.x * light.x + light.y * light.y + light.z * light.z).sqrt();
+            let (lx, ly, lz) = (light.x / ll, light.y / ll, light.z / ll);
+            let cam = 46.0f32;
+            let scale = rect.height() / 46.0;
+
+            let mut draw: Vec<(f32, [egui::Pos2; 4], [egui::Pos2; 4], Color32)> =
+                Vec::with_capacity(faces.len());
+            for face in &faces {
+                let mut pts = [egui::Pos2::ZERO; 4];
+                let mut depth = 0.0;
+                for (i, point) in face.pts.iter().enumerate() {
+                    let px = point.x;
+                    let py = point.y - 16.0 + bob;
+                    let rx = px * yaw_c + point.z * yaw_s;
+                    let rz = -px * yaw_s + point.z * yaw_c;
+                    let ry = py * pitch_c - rz * pitch_s;
+                    let rz2 = py * pitch_s + rz * pitch_c;
+                    let persp = cam / (cam - rz2).max(4.0);
+                    pts[i] = egui::pos2(
+                        center.x + rx * scale * persp,
+                        center.y - ry * scale * persp,
+                    );
+                    depth += rz2;
+                }
+                let n = face.normal;
+                let nrx = n.x * yaw_c + n.z * yaw_s;
+                let nrz = -n.x * yaw_s + n.z * yaw_c;
+                let nry = n.y * pitch_c - nrz * pitch_s;
+                let nrz2 = n.y * pitch_s + nrz * pitch_c;
+                let shade = 0.66 + 0.34 * (nrx * lx + nry * ly + nrz2 * lz).max(0.0);
+                let c = (255.0 * shade) as u8;
+                draw.push((depth, pts, face.uv, Color32::from_rgb(c, c, c)));
+            }
+            // Painter's algorithm: farthest faces first.
+            draw.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+            let mut mesh = egui::epaint::Mesh::with_texture(texture.id());
+            for (_, pts, uv, color) in draw {
+                let base = mesh.vertices.len() as u32;
+                for i in 0..4 {
+                    mesh.vertices.push(egui::epaint::Vertex {
+                        pos: pts[i],
+                        uv: uv[i],
+                        color,
+                    });
+                }
+                mesh.indices
+                    .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+            }
+            painter.add(egui::Shape::mesh(mesh));
+        } else {
+            // Simple blocky placeholder until a skin is available.
+            let h = rect.height();
+            let cx = center.x;
+            let top = center.y - h * 0.30;
+            let w = h * 0.11;
+            let head = Rect::from_center_size(
+                egui::pos2(cx, top + w * 0.5),
+                Vec2::new(w * 1.6, w * 1.6),
+            );
+            painter.rect_filled(head, Rounding::ZERO, CARD_HOVER);
+            painter.rect_stroke(head, Rounding::ZERO, Stroke::new(1.0, LINE));
+            painter.rect_filled(
+                Rect::from_center_size(
+                    egui::pos2(cx, top + w * 3.1),
+                    Vec2::new(w * 1.4, w * 2.2),
+                ),
+                Rounding::ZERO,
+                CARD_HOVER,
+            );
+            painter.text(
+                egui::pos2(cx, top + w * 6.0),
+                Align2::CENTER_CENTER,
+                "Sign in to load your skin",
+                FontId::proportional(12.0),
+                DIM,
+            );
+        }
+
+        // Name tag pinned to the bottom of the preview.
+        let name = self
+            .session
+            .as_ref()
+            .map(|s| s.username.clone())
+            .unwrap_or_else(|| "Noxil Client".to_string());
+        let galley = painter.layout_no_wrap(name, FontId::proportional(12.0), TEXT);
+        let pad = Vec2::new(12.0, 5.0);
+        let tag = Rect::from_min_size(
+            egui::pos2(rect.left() + 10.0, rect.bottom() - galley.size().y - 16.0),
+            galley.size() + pad * 2.0,
+        );
+        painter.rect_filled(tag, Rounding::ZERO, alpha(CARD, 235));
+        painter.rect_stroke(tag, Rounding::ZERO, Stroke::new(1.0, LINE));
+        if self.session.is_some() {
+            painter.circle_filled(
+                egui::pos2(tag.left() + 7.0, tag.center().y),
+                2.5,
+                Color32::from_rgb(120, 220, 160),
+            );
+        }
+        painter.galley(tag.left_top() + pad, galley, TEXT);
+
+        // Speech bubble only while the character is greeting you.
+        if greeting && ramp > 0.02 && !self.greetings.is_empty() {
+            let text = self.greetings[self.greeting_index % self.greetings.len()];
+            let galley =
+                painter.layout_no_wrap(text.to_string(), FontId::proportional(12.0), TEXT);
+            let pad = Vec2::new(12.0, 7.0);
+            let bubble_center =
+                egui::pos2(rect.center().x, rect.top() + rect.height() * 0.10);
+            let bubble = Rect::from_center_size(bubble_center, galley.size() + pad * 2.0);
+            let a = (ramp * 255.0) as u8;
+            painter.rect_filled(bubble, Rounding::ZERO, alpha(CARD, a));
+            painter.rect_stroke(
+                bubble,
+                Rounding::ZERO,
+                Stroke::new(1.0, alpha(TEXT, (a as f32 * 0.35) as u8)),
+            );
+            painter.galley(bubble.left_top() + pad, galley, alpha(TEXT, a));
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    egui::pos2(bubble.center().x - 5.0, bubble.bottom()),
+                    egui::pos2(bubble.center().x + 5.0, bubble.bottom()),
+                    egui::pos2(bubble.center().x, bubble.bottom() + 7.0),
+                ],
+                alpha(CARD, a),
+                Stroke::NONE,
+            ));
+        }
+    }
+
+    fn install(&mut self, hit: &modrinth::ModHit) {
+        let inst = self.current();
+        let tx = self.tx.clone();
+        let logs = self.logs.clone();
+        let target = match self.tab {
+            2 => inst.dir().join("resourcepacks"),
+            3 => inst.dir().join("shaderpacks"),
+            _ => inst.mods_dir(),
+        };
+        let name = hit.name.clone();
+        let project = hit.id.clone();
+        let version = inst.mc_version.clone();
+        let loader = inst.loader.clone();
+        std::thread::spawn(move || {
+            match modrinth::latest_file(&project, &version, &loader) {
+                Ok(file) => {
+                    let destination = target.join(&file.filename);
+                    if destination.is_file() {
+                        let _ = tx.send(Msg::Installed(file.filename));
+                        return;
+                    }
+                    let key = file.filename.clone();
+                    let sender = tx.clone();
+                    let result = http::download(&file.url, &destination, |done, total| {
+                        if total > 0 {
+                            let _ = sender.send(Msg::Progress(
+                                key.clone(),
+                                done as f32 / total as f32,
+                            ));
+                        }
+                    });
+                    match result {
+                        Ok(_) => {
+                            log_line(&logs, Level::Ok, format!("Installed {}", file.filename));
+                            let _ = tx.send(Msg::Installed(file.filename));
+                        }
+                        Err(error) => {
+                            log_line(
+                                &logs,
+                                Level::Warn,
+                                format!("{} failed: {}", file.filename, error),
+                            );
+                            let _ = tx.send(Msg::InstallError(error));
+                        }
+                    }
+                }
+                Err(error) => {
+                    log_line(&logs, Level::Warn, format!("{}: {}", name, error));
+                    let _ = tx.send(Msg::InstallError(error));
+                }
+            }
+        });
+    }
+
+    fn icon(&mut self, ctx: &egui::Context, url: &str) -> Option<egui::TextureHandle> {
+        if let Some(texture) = self.textures.get(url) {
+            return Some(texture.clone());
+        }
+        if !url.is_empty() && self.inflight.insert(url.to_string()) {
+            let tx = self.tx.clone();
+            let link = url.to_string();
+            std::thread::spawn(move || {
+                if let Ok(bytes) = http::get_bytes(&link) {
+                    if let Some(image) = square_image(&bytes, 128) {
+                        let _ = tx.send(Msg::Icon(link, image));
+                    }
+                }
+            });
+        }
+        let _ = ctx;
+        self.textures.get(url).cloned()
+    }
+
+    fn drain(&mut self, ctx: &egui::Context) {
+        while let Ok(message) = self.rx.try_recv() {
+            match message {
+                Msg::Icon(url, image) => {
+                    let texture = ctx.load_texture(url.clone(), image, Default::default());
+                    self.textures.insert(url, texture);
+                }
+                Msg::Search(generation, hits) => {
+                    if generation == self.gen {
+                        self.live = true;
+                        self.status = format!("Live from Modrinth · {} results", hits.len());
+                        self.hits = hits;
+                        self.searching = false;
+                    }
+                }
+                Msg::SearchError(generation, error) => {
+                    if generation == self.gen {
+                        self.searching = false;
+                        self.live = false;
+                        self.status = format!("Modrinth: {}", error);
+                    }
+                }
+                Msg::LoginCode(code, url) => {
+                    self.login_code = Some((code, url));
+                    self.login_status = Some("Waiting for you in the browser…".into());
+                }
+                Msg::LoginDone(session) => {
+                    save_session(&session);
+                    self.login_busy = false;
+                    self.login_open = false;
+                    self.login_status = None;
+                    self.config.username = session.username.clone();
+                    self.config.microsoft_uuid = session.uuid.clone();
+                    self.config.save();
+                    self.fetch_head(&session);
+                    self.session = Some(session);
+                    self.greeting_timer = 17.0;
+                    self.toast(Level::Ok, "Signed in");
+                }
+                Msg::LoginError(error) => {
+                    self.login_busy = false;
+                    self.toast(Level::Warn, error.clone());
+                    self.login_status = Some(error);
+                }
+                Msg::Head(image) => {
+                    self.head = Some(ctx.load_texture("skin-head", image, Default::default()));
+                }
+                Msg::Skin(image, slim, legacy) => {
+                    self.skin = Some(ctx.load_texture(
+                        "skin-full",
+                        image,
+                        egui::TextureOptions::NEAREST,
+                    ));
+                    self.skin_slim = slim;
+                    self.skin_legacy = legacy;
+                }
+                Msg::Installed(name) => {
+                    self.fast_busy = false;
+                    self.searching = false;
+                    if !name.is_empty() {
+                        self.progress.remove(&name);
+                        self.toast(Level::Ok, format!("Installed {}", name));
+                        self.refresh_installed();
+                    }
+                }
+                Msg::InstallError(error) => {
+                    self.searching = false;
+                    self.toast(Level::Warn, error);
+                }
+                Msg::Progress(name, done) => {
+                    self.progress.insert(name, done);
+                }
+            }
+        }
+    }
+
+    fn poll_search(&mut self) {
+        if self.query != self.last_query {
+            self.last_query = self.query.clone();
+            self.pending = Some(Instant::now());
+        }
+        if let Some(when) = self.pending {
+            if when.elapsed() > Duration::from_millis(320) {
+                self.pending = None;
+                self.start_search();
+            }
+        }
+    }
+
+    fn paint_background(&self, ui: &mut egui::Ui) {
+        let painter = ui.painter();
+        let rect = ui.max_rect();
+        painter.rect_filled(rect, Rounding::ZERO, BG);
+        // Night scene, cropped to cover the window without stretching.
+        if let Some(bg) = &self.bg {
+            let cover = (rect.width() / self.bg_size.x).max(rect.height() / self.bg_size.y);
+            let area = egui::Rect::from_center_size(rect.center(), self.bg_size * cover);
+            let scene_tint = Color32::from_rgb(190, 200, 225);
+            painter.image(bg.id(), area, uv_full(), scene_tint);
+            // The campfire is a crop of the same art, so it is drawn here,
+            // under the night overlay and with the same tint. That keeps the
+            // animated patch from showing up as a darker square.
+            if self.page == Page::Home && !self.fire_frames.is_empty() {
+                let index = ((self.time * 12.0) as usize) % self.fire_frames.len();
+                let (fx0, fy0, fx1, fy1) = FIRE_CROP;
+                let fire_rect = Rect::from_min_max(
+                    egui::pos2(
+                        area.left() + fx0 / self.bg_size.x * area.width(),
+                        area.top() + fy0 / self.bg_size.y * area.height(),
+                    ),
+                    egui::pos2(
+                        area.left() + fx1 / self.bg_size.x * area.width(),
+                        area.top() + fy1 / self.bg_size.y * area.height(),
+                    ),
+                );
+                painter.image(
+                    self.fire_frames[index].id(),
+                    fire_rect,
+                    uv_full(),
+                    scene_tint,
+                );
+            }
+            // Deepen the scene so the UI stays readable over it.
+            painter.rect_filled(
+                rect,
+                Rounding::ZERO,
+                Color32::from_rgba_unmultiplied(3, 5, 11, 70),
+            );
+        }
+        // Soft vignette to focus the centre of the window.
+        if let Some(glow) = &self.glow {
+            let centre = egui::pos2(rect.center().x, rect.top() + rect.height() * 0.20);
+            let area = egui::Rect::from_center_size(
+                centre,
+                Vec2::new(rect.width() * 1.8, rect.height() * 1.7),
+            );
+            painter.image(
+                glow.id(),
+                area,
+                uv_full(),
+                alpha(Color32::from_rgb(40, 48, 78), 26),
+            );
+        }
+        for particle in &self.particles {
+            let x = rect.left()
+                + particle.x * rect.width()
+                + (self.time * 0.35 + particle.phase).sin() * particle.drift;
+            let y = rect.top() + particle.y * rect.height();
+            painter.circle_filled(egui::pos2(x, y), particle.size, alpha(TEXT, 22));
+        }
+    }
+
+    fn animate_particles(&mut self, dt: f32) {
+        for particle in &mut self.particles {
+            particle.y += particle.speed * dt * 0.0025;
+            if particle.y > 1.05 {
+                particle.y = -0.05;
+            }
+        }
+    }
+
+    // ------------------------------------------------------------- sidebar --
+
+    fn sidebar(&mut self, ui: &mut egui::Ui) {
+        let rect = ui.max_rect();
+        let painter = ui.painter();
+        painter.rect_filled(rect, Rounding::ZERO, alpha(SIDEBAR, 242));
+        painter.line_segment(
+            [
+                egui::pos2(rect.right() - 0.5, rect.top()),
+                egui::pos2(rect.right() - 0.5, rect.bottom()),
+            ],
+            Stroke::new(1.0, LINE),
+        );
+        // Wordmark: only once, no duplicated logo.
+        let origin = rect.left_top() + Vec2::new(22.0, 24.0);
+        painter.text(
+            origin,
+            Align2::LEFT_TOP,
+            "NOXIL",
+            FontId::proportional(22.0),
+            TEXT,
+        );
+        let width = ui
+            .ctx()
+            .fonts(|f| f.layout_no_wrap("NOXIL".into(), FontId::proportional(22.0), TEXT).size().x);
+        painter.text(
+            origin + Vec2::new(width + 8.0, 4.0),
+            Align2::LEFT_TOP,
+            "CLIENT",
+            FontId::proportional(10.0),
+            DIM,
+        );
+
+        ui.add_space(58.0);
+        ui.spacing_mut().item_spacing = Vec2::new(0.0, 4.0);
+        let entries = [
+            (Page::Home, "Home"),
+            (Page::Mods, "Mods & Packs"),
+            (Page::Downloads, "Downloads"),
+            (Page::Console, "Console"),
+            (Page::Settings, "Settings"),
+        ];
+        for (page, label) in entries {
+            if self.nav_item(ui, label, page) {
+                self.go(page);
+            }
+        }
+
+        // Account card pinned to the bottom.
+        let remaining = ui.available_height();
+        if remaining > 96.0 {
+            ui.add_space(remaining - 96.0);
+        }
+        self.account_card(ui);
+    }
+
+    fn nav_item(&mut self, ui: &mut egui::Ui, label: &str, page: Page) -> bool {
+        let width = ui.available_width();
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 38.0), Sense::click());
+        let active = self.page == page;
+        let hovered = response.hovered();
+        let painter = ui.painter().with_clip_rect(rect);
+        if active {
+            let pulse = 0.6f32;
+            painter.rect_filled(rect, Rounding::ZERO, CARD);
+            painter.rect_stroke(
+                rect,
+                Rounding::ZERO,
+                Stroke::new(1.0, alpha(TEXT, (60.0 + 50.0 * pulse) as u8)),
+            );
+        } else if hovered {
+            painter.rect_filled(rect, Rounding::ZERO, alpha(TEXT, 6));
+        }
+        painter.text(
+            egui::pos2(rect.left() + 14.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            label,
+            FontId::proportional(13.5),
+            if active { TEXT } else if hovered { TEXT } else { MUTED },
+        );
+        response.clicked()
+    }
+
+    fn account_card(&mut self, ui: &mut egui::Ui) {
+        let width = ui.available_width();
+        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 78.0), Sense::hover());
+        let painter = ui.painter().with_clip_rect(rect);
+        painter.rect_filled(rect, Rounding::ZERO, CARD);
+        painter.rect_stroke(rect, Rounding::ZERO, Stroke::new(1.0, LINE));
+
+        let head_rect = Rect::from_min_size(rect.left_top() + Vec2::new(12.0, 19.0), Vec2::splat(40.0));
+        match &self.head {
+            Some(texture) => {
+                painter.image(
+                    texture.id(),
+                    head_rect,
+                    Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+            }
+            _ => {
+                painter.rect_filled(head_rect, Rounding::ZERO, CARD_HOVER);
+                painter.text(
+                    head_rect.center(),
+                    Align2::CENTER_CENTER,
+                    "?",
+                    FontId::proportional(15.0),
+                    DIM,
+                );
+            }
+        }
+        painter.rect_stroke(head_rect, Rounding::ZERO, Stroke::new(1.0, LINE));
+
+        let name = self
+            .session
+            .as_ref()
+            .map(|s| s.username.clone())
+            .unwrap_or_else(|| "Not signed in".to_string());
+        let sub = self
+            .session
+            .as_ref()
+            .map(|_| "Microsoft account".to_string())
+            .unwrap_or_else(|| "Sign in to play online".to_string());
+        painter.text(
+            egui::pos2(head_rect.right() + 10.0, rect.top() + 28.0),
+            Align2::LEFT_CENTER,
+            truncate(ui.ctx(), &name, 12.5, rect.width() - 76.0),
+            FontId::proportional(12.5),
+            TEXT,
+        );
+        painter.text(
+            egui::pos2(head_rect.right() + 10.0, rect.top() + 45.0),
+            Align2::LEFT_CENTER,
+            truncate(ui.ctx(), &sub, 10.5, rect.width() - 76.0),
+            FontId::proportional(10.5),
+            DIM,
+        );
+
+        let signed = self.session.is_some();
+        let label = if signed { "Sign out" } else { "Sign in" };
+        let button_rect = Rect::from_min_size(
+            egui::pos2(rect.left() + 12.0, rect.bottom() - 24.0),
+            Vec2::new(rect.width() - 24.0, 22.0),
+        );
+        if ui
+            .put(
+                button_rect,
+                egui::Button::new(RichText::new(label).size(11.0).color(if signed { MUTED } else { Color32::BLACK }))
+                    .fill(if signed { Color32::TRANSPARENT } else { Color32::WHITE })
+                    .stroke(if signed { Stroke::new(1.0, LINE) } else { Stroke::NONE })
+                    .rounding(Rounding::ZERO),
+            )
+            .clicked()
+        {
+            if signed {
+                self.session = None;
+                self.head = None;
+                self.skin = None;
+                clear_session();
+                self.config.access_token.clear();
+                self.config.microsoft_uuid.clear();
+                self.config.username = "Player".into();
+                self.config.save();
+                self.toast(Level::Info, "Signed out");
+            } else {
+                self.start_login();
+            }
+        }
+        let _ = response;
+    }
+
+    // ---------------------------------------------------------------- body --
+
+    fn body(&mut self, ui: &mut egui::Ui) {
+        let rect = ui.max_rect();
+        let painter = ui.painter().with_clip_rect(rect);
+        let slow = ease(self.anim);
+
+        // Modals first: dim the scene and show a centred panel.
+        if self.config_open || self.login_open || self.instance_picker {
+            painter.rect_filled(rect, Rounding::ZERO, alpha(BG, 175));
+            egui::Frame::none()
+                .inner_margin(egui::Margin::symmetric(28.0, 76.0))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    if self.config_open {
+                        self.overlay_configure(ui);
+                    } else if self.login_open {
+                        self.overlay_sign_in(ui);
+                    } else {
+                        self.overlay_instances(ui);
+                    }
+                });
+            return;
+        }
+
+        // Home is the full-bleed scene, like the reference.
+        if self.page == Page::Home {
+            self.home_scene(ui, rect);
+            if slow < 0.999 {
+                ui.painter().with_clip_rect(rect).rect_filled(
+                    rect,
+                    Rounding::ZERO,
+                    alpha(BG, ((1.0 - slow) * 235.0) as u8),
+                );
+            }
+            return;
+        }
+
+        // Secondary pages: keep the scene visible behind a readable layer.
+        painter.rect_filled(rect, Rounding::ZERO, alpha(BG, 118));
+        ui.add_space(62.0 + (1.0 - slow) * 12.0);
+        egui::Frame::none()
+            .inner_margin(egui::Margin::symmetric(28.0, 16.0))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let header = ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label(
+                            RichText::new(self.page.title())
+                                .size(24.0)
+                                .color(TEXT)
+                                .strong(),
+                        );
+                        ui.label(
+                            RichText::new(self.page.subtitle())
+                                .size(11.5)
+                                .color(DIM),
+                        );
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let inst = self.current();
+                        let badge = format!("{} · {}", inst.mc_version, inst.loader);
+                        egui::Frame::none()
+                            .fill(CARD)
+                            .rounding(Rounding::ZERO)
+                            .stroke(Stroke::new(1.0, LINE))
+                            .inner_margin(egui::Margin::symmetric(12.0, 6.0))
+                            .show(ui, |ui| {
+                                ui.label(RichText::new(badge).size(10.5).color(MUTED));
+                            });
+                    });
+                });
+                let _ = header;
+                ui.add_space(18.0);
+                match self.page {
+                    Page::Home => {}
+                    Page::Mods => self.page_mods(ui),
+                    Page::Downloads => self.page_downloads(ui),
+                    Page::Console => self.page_console(ui),
+                    Page::Friends => self.page_friends(ui),
+                    Page::Settings => self.page_settings(ui),
+                }
+            });
+
+        // Fade the page in for a smooth transition.
+        if slow < 0.999 {
+            ui.painter().with_clip_rect(rect).rect_filled(
+                rect,
+                Rounding::ZERO,
+                alpha(BG, ((1.0 - slow) * 235.0) as u8),
+            );
+        }
+    }
+
+    fn top_bar(&mut self, ui: &mut egui::Ui) {
+        let rect = ui.max_rect();
+        let bar = Rect::from_min_size(rect.left_top(), Vec2::new(rect.width(), 58.0));
+        let painter = ui.painter().with_clip_rect(rect);
+        painter.rect_filled(bar, Rounding::ZERO, alpha(BG, 105));
+        painter.line_segment(
+            [bar.left_bottom(), bar.right_bottom()],
+            Stroke::new(1.0, alpha(LINE, 140)),
+        );
+
+        // Wordmark
+        let mut x = rect.left() + 24.0;
+        painter.text(
+            egui::pos2(x, bar.center().y),
+            Align2::LEFT_CENTER,
+            "NOXIL",
+            FontId::proportional(19.0),
+            TEXT,
+        );
+        let wordmark = ui.ctx().fonts(|f| {
+            f.layout_no_wrap("NOXIL".into(), FontId::proportional(19.0), TEXT)
+                .size()
+                .x
+        });
+        painter.text(
+            egui::pos2(x + wordmark + 7.0, bar.center().y + 2.0),
+            Align2::LEFT_CENTER,
+            "CLIENT",
+            FontId::proportional(9.0),
+            DIM,
+        );
+        x += wordmark + 66.0;
+
+        // Navigation
+        let entries = [
+            (Page::Home, "Home"),
+            (Page::Mods, "Mods & Packs"),
+            (Page::Downloads, "Downloads"),
+            (Page::Console, "Console"),
+            (Page::Settings, "Settings"),
+        ];
+        for (page, label) in entries {
+            let galley = painter.layout_no_wrap(label.to_string(), FontId::proportional(12.0), TEXT);
+            let width = galley.size().x;
+            let nav = Rect::from_center_size(
+                egui::pos2(x + width * 0.5, bar.center().y),
+                Vec2::new(width + 20.0, 30.0),
+            );
+            let response = ui.interact(nav, egui::Id::new(("topnav", page)), Sense::click());
+            let active = self.page == page;
+            if response.hovered() && !active {
+                painter.rect_filled(nav, Rounding::ZERO, alpha(TEXT, 8));
+            }
+            let color = if active || response.hovered() {
+                TEXT
+            } else {
+                MUTED
+            };
+            let galley =
+                painter.layout_no_wrap(label.to_string(), FontId::proportional(12.0), color);
+            painter.galley(
+                egui::pos2(
+                    nav.center().x - galley.size().x * 0.5,
+                    nav.center().y - galley.size().y * 0.5,
+                ),
+                galley,
+                color,
+            );
+            if active {
+                painter.line_segment(
+                    [
+                        egui::pos2(nav.left() + 8.0, nav.bottom() - 3.0),
+                        egui::pos2(nav.right() - 8.0, nav.bottom() - 3.0),
+                    ],
+                    Stroke::new(1.5, TEXT),
+                );
+            }
+            if response.clicked() {
+                self.go(page);
+            }
+            x = nav.right() + 4.0;
+        }
+
+        // Account chip, top right. No Discord, just the Noxil account.
+        let chip = Rect::from_min_size(
+            egui::pos2(rect.right() - 24.0 - 196.0, bar.center().y - 17.0),
+            Vec2::new(196.0, 34.0),
+        );
+        let response = ui.interact(chip, egui::Id::new("top-account"), Sense::click());
+        painter.rect_filled(
+            chip,
+            Rounding::ZERO,
+            if response.hovered() {
+                alpha(CARD_HOVER, 235)
+            } else {
+                alpha(CARD, 225)
+            },
+        );
+        painter.rect_stroke(chip, Rounding::ZERO, Stroke::new(1.0, LINE));
+        let head_rect = Rect::from_center_size(
+            egui::pos2(chip.left() + 18.0, chip.center().y),
+            Vec2::splat(22.0),
+        );
+        match &self.head {
+            Some(texture) => {
+                painter.image(texture.id(), head_rect, uv_full(), Color32::WHITE);
+            }
+            _ => {
+                painter.rect_filled(head_rect, Rounding::ZERO, CARD_HOVER);
+                painter.text(
+                    head_rect.center(),
+                    Align2::CENTER_CENTER,
+                    "?",
+                    FontId::proportional(11.0),
+                    DIM,
+                );
+            }
+        }
+        let signed = self.session.is_some();
+        let name = self
+            .session
+            .as_ref()
+            .map(|s| s.username.clone())
+            .unwrap_or_else(|| "Not signed in".to_string());
+        painter.text(
+            egui::pos2(chip.left() + 36.0, chip.center().y - 6.0),
+            Align2::LEFT_CENTER,
+            truncate(ui.ctx(), &name, 11.5, 118.0),
+            FontId::proportional(11.5),
+            TEXT,
+        );
+        painter.text(
+            egui::pos2(chip.left() + 36.0, chip.center().y + 7.0),
+            Align2::LEFT_CENTER,
+            if signed { "Microsoft · Online" } else { "Click to sign in" },
+            FontId::proportional(9.5),
+            DIM,
+        );
+        painter.text(
+            egui::pos2(chip.right() - 12.0, chip.center().y),
+            Align2::RIGHT_CENTER,
+            "›",
+            FontId::proportional(14.0),
+            MUTED,
+        );
+        if response.clicked() {
+            if signed {
+                self.go(Page::Settings);
+            } else {
+                self.start_login();
+            }
+        }
+    }
+
+    fn hero(&mut self, ui: &mut egui::Ui) {
+        let inst = self.current();
+        let state = self.launch_status();
+        let busy = self.launching.load(Ordering::Relaxed) || self.fast_busy;
+        let running = self.game_alive();
+        let width = ui.available_width().max(360.0);
+        let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 152.0), Sense::hover());
+        let pulse = 0.6f32;
+        let painter = ui.painter().with_clip_rect(rect.expand(24.0));
+
+        // Soft halo: one cached radial texture instead of 7 stacked fills.
+        if let Some(glow) = &self.glow {
+            painter.image(glow.id(), rect.expand(30.0), uv_full(), alpha(TEXT, 14));
+        }
+        painter.rect_filled(rect, Rounding::ZERO, CARD);
+        painter.rect_stroke(rect, Rounding::ZERO, Stroke::new(1.0, alpha(TEXT, 34)));
+
+        painter.text(
+            rect.left_top() + Vec2::new(24.0, 26.0),
+            Align2::LEFT_TOP,
+            truncate(ui.ctx(), &inst.name, 26.0, width - 430.0),
+            FontId::proportional(26.0),
+            TEXT,
+        );
+        painter.text(
+            rect.left_top() + Vec2::new(24.0, 66.0),
+            Align2::LEFT_TOP,
+            format!(
+                "{} · {} · {} mods",
+                inst.mc_version,
+                if inst.loader == "ornithe" { "Ornithe" } else { "Fabric" },
+                inst.mod_count()
+            ),
+            FontId::proportional(11.5),
+            MUTED,
+        );
+        let detail = match &state {
+            LaunchState::Idle => "Minecraft is not running".to_string(),
+            LaunchState::Preparing => "Installing the Noxil jar and performance mods…".to_string(),
+            LaunchState::Running => "Resolving files and starting Java…".to_string(),
+            LaunchState::Done(text) => text.clone(),
+            LaunchState::Failed(error) => format!("Launch failed: {}", error),
+        };
+        let detail_color = if matches!(state, LaunchState::Failed(_)) {
+            Color32::from_rgb(255, 140, 120)
+        } else {
+            DIM
+        };
+        painter.text(
+            rect.left_bottom() + Vec2::new(24.0, -26.0),
+            Align2::LEFT_CENTER,
+            truncate(ui.ctx(), &detail, 11.0, width - 450.0),
+            FontId::proportional(11.0),
+            detail_color,
+        );
+
+        let play_rect = Rect::from_center_size(
+            egui::pos2(rect.right() - 24.0 - 56.0, rect.center().y),
+            Vec2::new(112.0, 40.0),
+        );
+        let configure_rect = Rect::from_center_size(
+            egui::pos2(play_rect.left() - 12.0 - 52.0, rect.center().y),
+            Vec2::new(104.0, 40.0),
+        );
+        let folder_rect = Rect::from_center_size(
+            egui::pos2(configure_rect.left() - 12.0 - 52.0, rect.center().y),
+            Vec2::new(104.0, 40.0),
+        );
+        let play = ui.interact(play_rect, egui::Id::new("hero-play"), Sense::click());
+        let configure = ui.interact(configure_rect, egui::Id::new("hero-configure"), Sense::click());
+        let folder = ui.interact(folder_rect, egui::Id::new("hero-folder"), Sense::click());
+
+        let play_label = if running {
+            "Stop"
+        } else {
+            match &state {
+                LaunchState::Preparing => "Preparing…",
+                LaunchState::Running => "Launching…",
+                _ => "Play",
+            }
+        };
+        painter.rect_filled(
+            play_rect,
+            Rounding::ZERO,
+            if busy {
+                alpha(TEXT, 90)
+            } else if play.hovered() {
+                Color32::from_rgb(236, 236, 242)
+            } else {
+                Color32::WHITE
+            },
+        );
+        painter.text(
+            play_rect.center(),
+            Align2::CENTER_CENTER,
+            play_label,
+            FontId::proportional(13.5),
+            Color32::BLACK,
+        );
+        for (button_rect, label, hovered) in [
+            (configure_rect, "Configure", configure.hovered()),
+            (folder_rect, "Folder", folder.hovered()),
+        ] {
+            painter.rect_filled(
+                button_rect,
+                Rounding::ZERO,
+                if hovered { CARD_HOVER } else { Color32::TRANSPARENT },
+            );
+            painter.rect_stroke(button_rect, Rounding::ZERO, Stroke::new(1.0, LINE));
+            painter.text(
+                button_rect.center(),
+                Align2::CENTER_CENTER,
+                label,
+                FontId::proportional(12.0),
+                MUTED,
+            );
+        }
+
+        if play.clicked() && !busy {
+            if running {
+                self.stop_game();
+            } else {
+                self.play();
+            }
+        }
+        if configure.clicked() {
+            self.open_config(self.selected);
+        }
+        if folder.clicked() {
+            open_in_file_manager(&inst.dir());
+        }
+    }
+
+    fn open_config(&mut self, index: usize) {
+        self.selected = index;
+        self.draft = self.instances[index].clone();
+        self.ram_draft = self.config.ram_mb;
+        self.java_draft = self.config.java_path.clone();
+        self.config_open = true;
+        self.login_open = false;
+    }
+
+    fn instance_card(&mut self, ui: &mut egui::Ui, index: usize) {
+        let inst = self.instances[index].clone();
+        let size = Vec2::new(232.0, 116.0);
+        let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
+        let selected = index == self.selected;
+        let pulse = 0.6f32;
+        let painter = ui.painter().with_clip_rect(rect.expand(18.0));
+
+        // Smooth glow: stacked fills behind the card, invisible edges.
+        if selected {
+            if let Some(glow) = &self.glow {
+                painter.image(glow.id(), rect.expand(22.0), uv_full(), alpha(TEXT, 18));
+            }
+        }
+        painter.rect_filled(rect, Rounding::ZERO, CARD);
+        painter.rect_stroke(
+            rect,
+            Rounding::ZERO,
+            Stroke::new(1.0, if selected { alpha(TEXT, 150) } else { LINE }),
+        );
+
+        painter.text(
+            rect.left_top() + Vec2::new(14.0, 14.0),
+            Align2::LEFT_TOP,
+            truncate(ui.ctx(), &inst.name, 13.5, size.x - 28.0),
+            FontId::proportional(13.5),
+            TEXT,
+        );
+        painter.text(
+            rect.left_top() + Vec2::new(14.0, 34.0),
+            Align2::LEFT_TOP,
+            format!("{} · {}", inst.mc_version, inst.loader),
+            FontId::proportional(10.5),
+            MUTED,
+        );
+        painter.text(
+            rect.left_top() + Vec2::new(14.0, 52.0),
+            Align2::LEFT_TOP,
+            format!("{} mods installed", inst.mod_count()),
+            FontId::proportional(10.5),
+            DIM,
+        );
+
+        let configure_rect = Rect::from_min_size(
+            egui::pos2(rect.left() + 12.0, rect.bottom() - 36.0),
+            Vec2::new(88.0, 24.0),
+        );
+        let play_rect = Rect::from_min_size(
+            egui::pos2(rect.right() - 60.0, rect.bottom() - 36.0),
+            Vec2::new(48.0, 24.0),
+        );
+        let card = ui.interact(rect, egui::Id::new(("card", index)), Sense::click());
+        let configure = ui.interact(configure_rect, egui::Id::new(("card-configure", index)), Sense::click());
+        let play = ui.interact(play_rect, egui::Id::new(("card-play", index)), Sense::click());
+
+        painter.rect_filled(
+            configure_rect,
+            Rounding::ZERO,
+            if configure.hovered() { CARD_HOVER } else { Color32::TRANSPARENT },
+        );
+        painter.rect_stroke(configure_rect, Rounding::ZERO, Stroke::new(1.0, LINE));
+        painter.text(
+            configure_rect.center(),
+            Align2::CENTER_CENTER,
+            "Configure",
+            FontId::proportional(10.0),
+            MUTED,
+        );
+        painter.rect_filled(
+            play_rect,
+            Rounding::ZERO,
+            if play.hovered() { Color32::from_rgb(236, 236, 242) } else { Color32::WHITE },
+        );
+        painter.text(
+            play_rect.center(),
+            Align2::CENTER_CENTER,
+            "Play",
+            FontId::proportional(10.0),
+            Color32::BLACK,
+        );
+
+        if configure.clicked() {
+            self.open_config(index);
+        } else if play.clicked() {
+            self.selected = index;
+            self.save_active();
+            self.play();
+        } else if card.clicked() {
+            self.selected = index;
+            self.save_active();
+        }
+    }
+
+    fn home_scene(&mut self, ui: &mut egui::Ui, rect: Rect) {
+        let painter = ui.painter().with_clip_rect(rect);
+
+        // Map background-image pixels to screen space (cover crop).
+        let cover = (rect.width() / self.bg_size.x).max(rect.height() / self.bg_size.y);
+        let area = Rect::from_center_size(rect.center(), self.bg_size * cover);
+        let to_screen = |bx: f32, by: f32| {
+            egui::pos2(
+                area.left() + bx / self.bg_size.x * area.width(),
+                area.top() + by / self.bg_size.y * area.height(),
+            )
+        };
+
+        // The campfire baked into the night scene (~700, 585 in the art).
+        let fire = to_screen(700.0, 585.0);
+
+        // The character sits on the left trunk; a matching empty trunk flanks
+        // the fire on the right. Both are projected in the same 3D space as
+        // the skin, so they sit on the forest floor instead of floating on it.
+        let feet = to_screen(515.0, 600.0);
+        let char_height = (rect.height() * 0.21).clamp(120.0, 260.0);
+        let scale = char_height / 32.0;
+        let fire_x = (fire.x - feet.x) / scale;
+        let left_len = 40.0;
+        let left_cx = -13.0;
+        let right_len = 28.0;
+        let right_cx = fire_x + 54.0;
+
+        // Contact shadows first, then the animated fire frame cut from the
+        // background, then trunks and the skin on top.
+        self.paint_ground_shadow(ui, feet, char_height, left_cx, left_len, 10.0, 130);
+        self.paint_ground_shadow(ui, feet, char_height, right_cx, right_len, 10.0, 120);
+        self.paint_ground_shadow(ui, feet, char_height, 0.0, 13.0, 11.0, 100);
+        self.paint_log3d(ui, feet, char_height, left_cx, left_len, fire_x, 0.09);
+        self.paint_log3d(ui, feet, char_height, right_cx, right_len, fire_x, -0.14);
+        self.paint_character(ui, feet, char_height);
+
+        // Name tag above the head: name + version/status, like the reference.
+        let name = self
+            .session
+            .as_ref()
+            .map(|s| s.username.clone())
+            .unwrap_or_else(|| "Noxil Client".to_string());
+        let signed = self.session.is_some();
+        let head_top = feet.y - (32.0 - SIT_DROP) * scale;
+        let inst = self.current();
+        let status = if signed { "ONLINE" } else { "OFFLINE" };
+        let version_line = format!("{}  ·  {}", inst.mc_version, status);
+        let name_galley = painter.layout_no_wrap(name, FontId::proportional(13.0), TEXT);
+        let ver_galley =
+            painter.layout_no_wrap(version_line, FontId::proportional(9.5), MUTED);
+        let name_h = name_galley.size().y;
+        let tag_w = name_galley.size().x.max(ver_galley.size().x) + 28.0;
+        let tag_h = name_galley.size().y + ver_galley.size().y + 16.0;
+        let tag = Rect::from_center_size(
+            egui::pos2(feet.x, head_top - 10.0 - tag_h * 0.5),
+            Vec2::new(tag_w, tag_h),
+        );
+        painter.rect_filled(tag, Rounding::ZERO, alpha(CARD, 225));
+        painter.rect_stroke(tag, Rounding::ZERO, Stroke::new(1.0, alpha(LINE, 235)));
+        painter.galley(
+            egui::pos2(tag.center().x - name_galley.size().x * 0.5, tag.top() + 7.0),
+            name_galley,
+            TEXT,
+        );
+        painter.galley(
+            egui::pos2(
+                tag.center().x - ver_galley.size().x * 0.5,
+                tag.top() + 7.0 + name_h + 1.0,
+            ),
+            ver_galley,
+            if signed {
+                Color32::from_rgb(120, 220, 160)
+            } else {
+                MUTED
+            },
+        );
+
+        // Greeting bubble while the character waves.
+        let greeting = self.greet_hold > 0.0;
+        if greeting {
+            let text = if signed && !self.greetings.is_empty() {
+                self.greetings[self.greeting_index % self.greetings.len()]
+            } else {
+                "Welcome to the campfire!"
+            };
+            let galley = painter.layout_no_wrap(text.to_string(), FontId::proportional(13.0), TEXT);
+            let pad = Vec2::new(14.0, 8.0);
+            let bubble_size = galley.size() + pad * 2.0;
+            let bubble = Rect::from_center_size(
+                egui::pos2(feet.x, tag.top() - bubble_size.y * 0.5 - 9.0),
+                bubble_size,
+            );
+            let a = ((self.greet_hold.min(0.6) / 0.6) * 240.0) as u8;
+            painter.rect_filled(bubble, Rounding::ZERO, alpha(CARD, a));
+            painter.rect_stroke(
+                bubble,
+                Rounding::ZERO,
+                Stroke::new(1.0, alpha(TEXT, (a as f32 * 0.30) as u8)),
+            );
+            painter.galley(bubble.left_top() + pad, galley, alpha(TEXT, a));
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    egui::pos2(bubble.center().x - 8.0, bubble.bottom() - 2.0),
+                    egui::pos2(bubble.center().x + 8.0, bubble.bottom() - 2.0),
+                    egui::pos2(bubble.center().x, bubble.bottom() + 9.0),
+                ],
+                alpha(CARD, a),
+                Stroke::NONE,
+            ));
+        }
+
+        // Friends card on the right.
+        let panel_w = (rect.width() * 0.30).clamp(220.0, 268.0);
+        let panel = Rect::from_min_size(
+            egui::pos2(rect.right() - panel_w - 26.0, rect.top() + 82.0),
+            Vec2::new(panel_w, 132.0),
+        );
+        painter.rect_filled(panel, Rounding::ZERO, alpha(CARD, 212));
+        painter.rect_stroke(panel, Rounding::ZERO, Stroke::new(1.0, alpha(LINE, 230)));
+        painter.text(
+            panel.left_top() + Vec2::new(18.0, 16.0),
+            Align2::LEFT_TOP,
+            "Friends",
+            FontId::proportional(16.0),
+            TEXT,
+        );
+        painter.text(
+            panel.left_top() + Vec2::new(18.0, 44.0),
+            Align2::LEFT_TOP,
+            "Coming soon",
+            FontId::proportional(13.5),
+            MUTED,
+        );
+        painter.text(
+            panel.left_top() + Vec2::new(18.0, 68.0),
+            Align2::LEFT_TOP,
+            "Your friends list will appear here.",
+            FontId::proportional(10.5),
+            DIM,
+        );
+
+        // Bottom play bar.
+        let bar_h = 74.0;
+        let bar = Rect::from_min_size(
+            egui::pos2(rect.left() + 26.0, rect.bottom() - bar_h - 26.0),
+            Vec2::new((rect.width() * 0.54).clamp(380.0, 600.0), bar_h),
+        );
+        painter.rect_filled(bar, Rounding::ZERO, alpha(CARD, 228));
+        painter.rect_stroke(bar, Rounding::ZERO, Stroke::new(1.0, alpha(LINE, 235)));
+
+        let busy = self.launching.load(Ordering::Relaxed) || self.fast_busy;
+        let state = self.launch_status();
+        let running = self.game_alive();
+
+        // Status line above the bar, like the reference.
+        let status = match &state {
+            LaunchState::Idle => "READY",
+            LaunchState::Preparing => "PREPARING",
+            LaunchState::Running => "LAUNCHING",
+            LaunchState::Done(_) => "RUNNING",
+            LaunchState::Failed(_) => "ERROR",
+        };
+        painter.text(
+            egui::pos2(bar.left() + 2.0, bar.top() - 34.0),
+            Align2::LEFT_TOP,
+            format!(
+                "HELLO · MINECRAFT {} · {}",
+                inst.mc_version,
+                inst.loader.to_uppercase()
+            ),
+            FontId::proportional(9.5),
+            DIM,
+        );
+        painter.text(
+            egui::pos2(bar.left() + 2.0, bar.top() - 20.0),
+            Align2::LEFT_TOP,
+            status,
+            FontId::proportional(15.0),
+            if matches!(&state, LaunchState::Failed(_)) {
+                Color32::from_rgb(255, 140, 120)
+            } else {
+                TEXT
+            },
+        );
+
+        // Big Play button on the left.
+        let play_rect = Rect::from_min_size(
+            egui::pos2(bar.left() + 14.0, bar.center().y - 23.0),
+            Vec2::new(112.0, 46.0),
+        );
+        let play = ui.interact(play_rect, egui::Id::new("home-play"), Sense::click());
+        let play_label = if running {
+            "STOP"
+        } else {
+            match &state {
+                LaunchState::Preparing => "PREPARING…",
+                LaunchState::Running => "LAUNCHING…",
+                _ => "PLAY",
+            }
+        };
+        painter.rect_filled(
+            play_rect,
+            Rounding::ZERO,
+            if busy {
+                alpha(TEXT, 90)
+            } else if play.hovered() {
+                Color32::from_rgb(236, 236, 242)
+            } else {
+                Color32::WHITE
+            },
+        );
+        painter.text(
+            play_rect.center() - Vec2::new(0.0, 6.0),
+            Align2::CENTER_CENTER,
+            play_label,
+            FontId::proportional(14.0),
+            Color32::BLACK,
+        );
+        painter.text(
+            play_rect.center() + Vec2::new(0.0, 12.0),
+            Align2::CENTER_CENTER,
+            "ENTER",
+            FontId::proportional(8.0),
+            alpha(Color32::BLACK, 150),
+        );
+
+        // Instance info next to Play.
+        painter.text(
+            egui::pos2(play_rect.right() + 18.0, bar.center().y - 12.0),
+            Align2::LEFT_CENTER,
+            truncate(ui.ctx(), &inst.name, 14.0, bar.width() - 250.0),
+            FontId::proportional(14.0),
+            TEXT,
+        );
+        painter.text(
+            egui::pos2(play_rect.right() + 18.0, bar.center().y + 10.0),
+            Align2::LEFT_CENTER,
+            format!(
+                "{} · {} · {} mods",
+                inst.mc_version,
+                if inst.loader == "ornithe" { "Ornithe" } else { "Fabric" },
+                inst.mod_count()
+            ),
+            FontId::proportional(10.0),
+            MUTED,
+        );
+
+        // Instance switcher at the right.
+        let switch_rect = Rect::from_center_size(
+            egui::pos2(bar.right() - 14.0 - 38.0, bar.center().y),
+            Vec2::new(76.0, 40.0),
+        );
+        let switch = ui.interact(switch_rect, egui::Id::new("home-switch"), Sense::click());
+        painter.rect_filled(
+            switch_rect,
+            Rounding::ZERO,
+            if switch.hovered() {
+                CARD_HOVER
+            } else {
+                Color32::TRANSPARENT
+            },
+        );
+        painter.rect_stroke(switch_rect, Rounding::ZERO, Stroke::new(1.0, LINE));
+        painter.text(
+            switch_rect.center(),
+            Align2::CENTER_CENTER,
+            "Switch",
+            FontId::proportional(11.0),
+            MUTED,
+        );
+
+        if play.clicked() && !busy {
+            if running {
+                self.stop_game();
+            } else {
+                self.play();
+            }
+        }
+        if switch.clicked() {
+            self.instance_picker = true;
+        }
+
+        // Sign-in hint when no account is loaded.
+        if !signed {
+            let hint = Rect::from_min_size(
+                egui::pos2(rect.right() - panel_w - 26.0, rect.bottom() - 56.0),
+                Vec2::new(panel_w, 30.0),
+            );
+            let sign = ui.interact(hint, egui::Id::new("home-signin"), Sense::click());
+            painter.rect_filled(
+                hint,
+                Rounding::ZERO,
+                if sign.hovered() {
+                    alpha(CARD_HOVER, 232)
+                } else {
+                    alpha(CARD, 212)
+                },
+            );
+            painter.rect_stroke(hint, Rounding::ZERO, Stroke::new(1.0, alpha(LINE, 220)));
+            painter.text(
+                hint.center(),
+                Align2::CENTER_CENTER,
+                "Sign in to load your skin",
+                FontId::proportional(11.0),
+                MUTED,
+            );
+            if sign.clicked() {
+                self.start_login();
+            }
+        }
+    }
+
+    fn overlay_instances(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            if ui.add(ghost_button("Close")).clicked() {
+                self.instance_picker = false;
+            }
+            ui.add_space(6.0);
+            ui.label(RichText::new("Choose an instance").size(17.0).color(TEXT).strong());
+        });
+        ui.add_space(12.0);
+
+        let mut pick: Option<usize> = None;
+        let mut create = false;
+        egui::Frame::none()
+            .fill(CARD)
+            .rounding(Rounding::ZERO)
+            .stroke(Stroke::new(1.0, LINE))
+            .inner_margin(egui::Margin::same(18.0))
+            .show(ui, |ui| {
+                ui.set_width(460.0);
+                egui::ScrollArea::vertical()
+                    .id_salt("instance-picker-scroll")
+                    .max_height(430.0)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        for index in 0..self.instances.len() {
+                            let inst = self.instances[index].clone();
+                            let selected = index == self.selected;
+                            let (rect, response) =
+                                ui.allocate_exact_size(Vec2::new(424.0, 56.0), Sense::click());
+                            let painter = ui.painter().with_clip_rect(rect);
+                            painter.rect_filled(
+                                rect,
+                                Rounding::ZERO,
+                                if selected {
+                                    CARD_HOVER
+                                } else {
+                                    alpha(CARD_HOVER, 120)
+                                },
+                            );
+                            painter.rect_stroke(
+                                rect,
+                                Rounding::ZERO,
+                                Stroke::new(1.0, if selected { alpha(TEXT, 140) } else { LINE }),
+                            );
+                            painter.text(
+                                rect.left_top() + Vec2::new(14.0, 12.0),
+                                Align2::LEFT_TOP,
+                                truncate(ui.ctx(), &inst.name, 13.0, 300.0),
+                                FontId::proportional(13.0),
+                                TEXT,
+                            );
+                            painter.text(
+                                rect.left_top() + Vec2::new(14.0, 32.0),
+                                Align2::LEFT_TOP,
+                                format!(
+                                    "{} · {} · {} mods",
+                                    inst.mc_version,
+                                    inst.loader,
+                                    inst.mod_count()
+                                ),
+                                FontId::proportional(10.0),
+                                MUTED,
+                            );
+                            if selected {
+                                painter.text(
+                                    egui::pos2(rect.right() - 16.0, rect.center().y),
+                                    Align2::RIGHT_CENTER,
+                                    "Active",
+                                    FontId::proportional(10.0),
+                                    Color32::from_rgb(120, 220, 160),
+                                );
+                            }
+                            if response.clicked() {
+                                pick = Some(index);
+                            }
+                            ui.add_space(8.0);
+                        }
+                    });
+                ui.add_space(6.0);
+                if ui
+                    .add(
+                        egui::Button::new(
+                            RichText::new("+ New instance").size(12.0).color(MUTED),
+                        )
+                        .fill(Color32::TRANSPARENT)
+                        .stroke(Stroke::new(1.0, LINE))
+                        .rounding(Rounding::ZERO)
+                        .min_size(Vec2::new(424.0, 40.0)),
+                    )
+                    .clicked()
+                {
+                    create = true;
+                }
+            });
+
+        if let Some(index) = pick {
+            self.selected = index;
+            self.save_active();
+            self.hits.clear();
+            self.instance_picker = false;
+            if self.page == Page::Mods {
+                self.start_search();
+            }
+            self.toast(Level::Info, format!("Selected {}", self.instances[index].name));
+        }
+        if create {
+            self.instance_picker = false;
+            let created = instance::create_instance("New instance", &self.current().mc_version, "");
+            self.instances.push(created);
+            let index = self.instances.len() - 1;
+            self.selected = index;
+            self.save_active();
+            self.open_config(index);
+            self.toast(Level::Info, "Pick a name and version, then Save");
+        }
+    }
+
+    /// Project a point of the shared camp scene. `extra_y` lets the skin bob
+    /// while the trunks stay planted on the ground.
+    fn scene_point(
+        &self,
+        point: Pt3,
+        feet: egui::Pos2,
+        height: f32,
+        yaw: f32,
+        pitch: f32,
+        extra_y: f32,
+    ) -> (egui::Pos2, f32) {
+        let scale = height / 32.0;
+        let center = egui::pos2(feet.x, feet.y - height * 0.5);
+        let (yaw_s, yaw_c) = yaw.sin_cos();
+        let (pitch_s, pitch_c) = pitch.sin_cos();
+        let px = point.x;
+        let py = point.y - 16.0 + extra_y - SIT_DROP;
+        let rx = px * yaw_c + point.z * yaw_s;
+        let rz = -px * yaw_s + point.z * yaw_c;
+        let ry = py * pitch_c - rz * pitch_s;
+        let rz2 = py * pitch_s + rz * pitch_c;
+        let persp = 46.0 / (46.0 - rz2).max(4.0);
+        (
+            egui::pos2(center.x + rx * scale * persp, center.y - ry * scale * persp),
+            rz2,
+        )
+    }
+
+    /// Painter-sorted textured boxes. Used for the skin and the camp trunks.
+    fn render_faces(
+        &self,
+        ui: &egui::Ui,
+        faces: &[Face],
+        texture: &egui::TextureHandle,
+        feet: egui::Pos2,
+        height: f32,
+        yaw: f32,
+        pitch: f32,
+        extra_y: f32,
+        warm_x: Option<f32>,
+        warm_radius: f32,
+    ) {
+        let painter = ui.painter();
+        let (yaw_s, yaw_c) = yaw.sin_cos();
+        let (pitch_s, pitch_c) = pitch.sin_cos();
+        let light = Pt3::new(-0.35, 0.72, 0.60);
+        let ll = (light.x * light.x + light.y * light.y + light.z * light.z).sqrt();
+        let (lx, ly, lz) = (light.x / ll, light.y / ll, light.z / ll);
+        let mut draw: Vec<(f32, [egui::Pos2; 4], [egui::Pos2; 4], [Color32; 4])> =
+            Vec::with_capacity(faces.len());
+        for face in faces {
+            let mut pts = [egui::Pos2::ZERO; 4];
+            let mut colors = [Color32::BLACK; 4];
+            let mut depth = 0.0;
+            let n = face.normal;
+            let nrx = n.x * yaw_c + n.z * yaw_s;
+            let nrz = -n.x * yaw_s + n.z * yaw_c;
+            let nry = n.y * pitch_c - nrz * pitch_s;
+            let nrz2 = n.y * pitch_s + nrz * pitch_c;
+            let normal_light = (nrx * lx + nry * ly + nrz2 * lz).max(0.0);
+            for (i, point) in face.pts.iter().enumerate() {
+                let (pos, d) = self.scene_point(*point, feet, height, yaw, pitch, extra_y);
+                pts[i] = pos;
+                depth += d;
+                let (base, range) = if warm_x.is_some() {
+                    (0.40, 0.38)
+                } else {
+                    (0.60, 0.40)
+                };
+                let mut shade = base + range * normal_light;
+                // Darken the bottom of trunks and boots so they meet the soil.
+                let lift = ((point.y - SIT_DROP) / LOG_TOP).clamp(0.0, 1.0);
+                shade *= 0.70 + 0.30 * lift;
+                let c = (255.0 * shade) as u8;
+                let (mut r, mut g, mut b) = (c, c, c);
+                if let Some(fx) = warm_x {
+                    let t = (1.0 - ((point.x - fx).abs() / warm_radius.max(1.0))).clamp(0.0, 1.0);
+                    let w = t * t;
+                    r = (c as f32 + (255.0 - c as f32) * w * 0.58) as u8;
+                    g = (c as f32 + (160.0 - c as f32) * w * 0.30) as u8;
+                    b = (c as f32 * (1.0 - w * 0.38)) as u8;
+                }
+                colors[i] = Color32::from_rgb(r, g, b);
+            }
+            draw.push((depth, pts, face.uv, colors));
+        }
+        draw.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        let mut mesh = egui::epaint::Mesh::with_texture(texture.id());
+        for (_, pts, uv, colors) in draw {
+            let base = mesh.vertices.len() as u32;
+            for i in 0..4 {
+                mesh.vertices.push(egui::epaint::Vertex {
+                    pos: pts[i],
+                    uv: uv[i],
+                    color: colors[i],
+                });
+            }
+            mesh.indices
+                .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+        }
+        painter.add(egui::Shape::mesh(mesh));
+    }
+
+    /// Draw the animated 3D Minecraft character with its feet at `feet`.
+    fn paint_character(&mut self, ui: &egui::Ui, feet: egui::Pos2, height: f32) {
+        let painter = ui.painter();
+        let scale = height / 32.0;
+
+        // Cloned up front so the look smoothing below can borrow `self` mutably.
+        let Some(texture) = self.skin.clone() else {
+            // Neutral blocky silhouette while no skin is available.
+            let s = height / 32.0;
+            let block = |center: egui::Pos2, size: Vec2| {
+                let rect = Rect::from_center_size(center, size);
+                painter.rect_filled(rect, Rounding::ZERO, alpha(CARD_HOVER, 235));
+                painter.rect_stroke(rect, Rounding::ZERO, Stroke::new(1.0, LINE));
+            };
+            let y = |model_y: f32| feet.y - (model_y - SIT_DROP) * s;
+            block(egui::pos2(feet.x, y(28.0)), Vec2::new(8.0 * s, 8.0 * s));
+            block(egui::pos2(feet.x, y(18.0)), Vec2::new(8.0 * s, 12.0 * s));
+            block(
+                egui::pos2(feet.x - 6.0 * s, y(18.0)),
+                Vec2::new(4.0 * s, 12.0 * s),
+            );
+            block(
+                egui::pos2(feet.x + 6.0 * s, y(18.0)),
+                Vec2::new(4.0 * s, 12.0 * s),
+            );
+            block(
+                egui::pos2(feet.x - 2.0 * s, y(7.0)),
+                Vec2::new(4.0 * s, 8.0 * s),
+            );
+            block(
+                egui::pos2(feet.x + 2.0 * s, y(7.0)),
+                Vec2::new(4.0 * s, 8.0 * s),
+            );
+            return;
+        };
+
+        let t = self.time;
+        // The character looks at the pointer: the direction from its head to the cursor, smoothed so
+        // a quick flick reads as a turn instead of a snap. Every menu keeps the same behaviour.
+        let head_screen = egui::pos2(feet.x, feet.y - (28.0 - SIT_DROP) * scale);
+        let dt = ui.input(|i| i.stable_dt).clamp(0.001, 0.05);
+        let (tx, ty) = match ui.input(|i| i.pointer.hover_pos()) {
+            Some(p) => (
+                ((p.x - head_screen.x) / 260.0).clamp(-1.0, 1.0),
+                ((p.y - head_screen.y) / 260.0).clamp(-1.0, 1.0),
+            ),
+            None => (0.0, 0.0),
+        };
+        let ease = 1.0 - (-11.0 * dt).exp();
+        self.skin_yaw += (tx - self.skin_yaw) * ease;
+        self.skin_pitch += (ty - self.skin_pitch) * ease;
+        let look_yaw = self.skin_yaw * 0.62;
+        let look_pitch = self.skin_pitch * 0.42;
+
+        // Idle life: slow breathing, a little sway, and a head that looks around.
+        let yaw = 0.75
+            + 0.06 * (t * 0.42).sin()
+            + 0.02 * (t * 0.17 + 1.7).sin()
+            + look_yaw * 0.20;
+        let bob = (t * 1.6).sin() * 0.34 + (t * 0.9).sin() * 0.12;
+        let sway = (t * 1.15).sin();
+        let greeting = self.greet_hold > 0.0;
+        let ramp = if greeting {
+            ((5.0 - self.greet_hold).min(0.45) / 0.45).min(1.0)
+                * (self.greet_hold.min(0.6) / 0.6)
+        } else {
+            0.0
+        };
+        let head_tilt = 0.045 * (t * 0.8).sin() - 0.10 * ramp;
+        let head_nod = 0.022 * (t * 1.1).sin() + look_pitch * 0.55;
+        let arm_rest = -0.62 + 0.05 * sway;
+        let wave = if greeting {
+            -2.35 + (t * 9.0).sin() * 0.35 * ramp
+        } else {
+            arm_rest
+        };
+        // Seated pose: thighs angle down over the trunk and shins hang
+        // vertically so the feet just reach the forest floor.
+        let thigh_ang = ((LOG_TOP - 6.0) / 6.0).clamp(-1.0, 1.0).acos();
+        let shin_ang: f32 = 0.0;
+        let knee_y = 12.0 - 6.0 * thigh_ang.cos();
+        let knee_z = 6.0 * thigh_ang.sin();
+        let shin_cy = knee_y - 3.0 * shin_ang.cos();
+        let shin_cz = knee_z + 3.0 * shin_ang.sin();
+        let arm_w = if self.skin_slim { 3.0 } else { 4.0 };
+        let vdiv = if self.skin_legacy { 32.0 } else { 64.0 };
+
+        let head_uv = box_uvs(0.0, 0.0, 8.0, 8.0, 8.0, vdiv);
+        let torso_uv = box_uvs(16.0, 16.0, 8.0, 12.0, 4.0, vdiv);
+        let right_arm_uv = box_uvs(40.0, 16.0, arm_w, 12.0, 4.0, vdiv);
+        let left_arm_uv = if self.skin_legacy {
+            right_arm_uv
+        } else {
+            box_uvs(32.0, 48.0, arm_w, 12.0, 4.0, vdiv)
+        };
+        let right_thigh_uv = box_uvs(0.0, 16.0, 4.0, 6.0, 4.0, vdiv);
+        let right_shin_uv = box_uvs(0.0, 22.0, 4.0, 6.0, 4.0, vdiv);
+        let left_thigh_uv = if self.skin_legacy {
+            right_thigh_uv
+        } else {
+            box_uvs(16.0, 48.0, 4.0, 6.0, 4.0, vdiv)
+        };
+        let left_shin_uv = if self.skin_legacy {
+            right_shin_uv
+        } else {
+            box_uvs(16.0, 54.0, 4.0, 6.0, 4.0, vdiv)
+        };
+
+        let arm_x = 4.0 + arm_w * 0.5;
+        let mut faces: Vec<Face> = Vec::with_capacity(36);
+        push_box_y(
+            &mut faces,
+            Pt3::new(0.0, 28.0, 0.0),
+            Pt3::new(8.0, 8.0, 8.0),
+            Pt3::new(0.0, 24.0, 0.0),
+            look_yaw,
+            head_tilt,
+            0.05 * sway + head_nod,
+            head_uv,
+        );
+        push_box(
+            &mut faces,
+            Pt3::new(0.0, 18.0, 0.0),
+            Pt3::new(8.0, 12.0, 4.0),
+            Pt3::new(0.0, 24.0, 0.0),
+            0.0,
+            0.0,
+            torso_uv,
+        );
+        push_box(
+            &mut faces,
+            Pt3::new(-arm_x, 18.0, 0.0),
+            Pt3::new(arm_w, 12.0, 4.0),
+            Pt3::new(-arm_x, 24.0, 0.0),
+            wave,
+            arm_rest,
+            right_arm_uv,
+        );
+        push_box(
+            &mut faces,
+            Pt3::new(arm_x, 18.0, 0.0),
+            Pt3::new(arm_w, 12.0, 4.0),
+            Pt3::new(arm_x, 24.0, 0.0),
+            -0.05 * sway,
+            arm_rest,
+            left_arm_uv,
+        );
+        // Right thigh + shin.
+        push_box(
+            &mut faces,
+            Pt3::new(-2.0, 9.0, 0.0),
+            Pt3::new(4.0, 6.0, 4.0),
+            Pt3::new(-2.0, 12.0, 0.0),
+            0.0,
+            -thigh_ang,
+            right_thigh_uv,
+        );
+        push_box(
+            &mut faces,
+            Pt3::new(-2.0, shin_cy, shin_cz),
+            Pt3::new(4.0, 6.0, 4.0),
+            Pt3::new(-2.0, knee_y, knee_z),
+            0.0,
+            -shin_ang,
+            right_shin_uv,
+        );
+        // Left thigh + shin.
+        push_box(
+            &mut faces,
+            Pt3::new(2.0, 9.0, 0.0),
+            Pt3::new(4.0, 6.0, 4.0),
+            Pt3::new(2.0, 12.0, 0.0),
+            0.0,
+            -thigh_ang,
+            left_thigh_uv,
+        );
+        push_box(
+            &mut faces,
+            Pt3::new(2.0, shin_cy, shin_cz),
+            Pt3::new(4.0, 6.0, 4.0),
+            Pt3::new(2.0, knee_y, knee_z),
+            0.0,
+            -shin_ang,
+            left_shin_uv,
+        );
+
+        // The skin's own overlay layer (hat, jacket, sleeves). This is part of
+        // the uploaded skin, not a launcher cosmetic.
+        if !self.skin_legacy {
+            let h = 0.5;
+            let b = 0.25;
+            push_box_y(
+                &mut faces,
+                Pt3::new(0.0, 28.0, 0.0),
+                Pt3::new(8.0 + h, 8.0 + h, 8.0 + h),
+                Pt3::new(0.0, 24.0, 0.0),
+                look_yaw,
+                head_tilt,
+                0.05 * sway + head_nod,
+                box_uvs(32.0, 0.0, 8.0, 8.0, 8.0, vdiv),
+            );
+            push_box(
+                &mut faces,
+                Pt3::new(0.0, 18.0, 0.0),
+                Pt3::new(8.0 + b, 12.0 + b, 4.0 + b),
+                Pt3::new(0.0, 24.0, 0.0),
+                0.0,
+                0.0,
+                box_uvs(16.0, 32.0, 8.0, 12.0, 4.0, vdiv),
+            );
+            push_box(
+                &mut faces,
+                Pt3::new(-arm_x, 18.0, 0.0),
+                Pt3::new(arm_w + b, 12.0 + b, 4.0 + b),
+                Pt3::new(-arm_x, 24.0, 0.0),
+                wave,
+                arm_rest,
+                box_uvs(40.0, 32.0, arm_w, 12.0, 4.0, vdiv),
+            );
+            push_box(
+                &mut faces,
+                Pt3::new(arm_x, 18.0, 0.0),
+                Pt3::new(arm_w + b, 12.0 + b, 4.0 + b),
+                Pt3::new(arm_x, 24.0, 0.0),
+                -0.05 * sway,
+                arm_rest,
+                box_uvs(48.0, 48.0, arm_w, 12.0, 4.0, vdiv),
+            );
+            push_box(
+                &mut faces,
+                Pt3::new(-2.0, 9.0, 0.0),
+                Pt3::new(4.0 + b, 6.0 + b, 4.0 + b),
+                Pt3::new(-2.0, 12.0, 0.0),
+                0.0,
+                -thigh_ang,
+                box_uvs(0.0, 32.0, 4.0, 6.0, 4.0, vdiv),
+            );
+            push_box(
+                &mut faces,
+                Pt3::new(-2.0, shin_cy, shin_cz),
+                Pt3::new(4.0 + b, 6.0 + b, 4.0 + b),
+                Pt3::new(-2.0, knee_y, knee_z),
+                0.0,
+                -shin_ang,
+                box_uvs(0.0, 38.0, 4.0, 6.0, 4.0, vdiv),
+            );
+            push_box(
+                &mut faces,
+                Pt3::new(2.0, 9.0, 0.0),
+                Pt3::new(4.0 + b, 6.0 + b, 4.0 + b),
+                Pt3::new(2.0, 12.0, 0.0),
+                0.0,
+                -thigh_ang,
+                box_uvs(0.0, 48.0, 4.0, 6.0, 4.0, vdiv),
+            );
+            push_box(
+                &mut faces,
+                Pt3::new(2.0, shin_cy, shin_cz),
+                Pt3::new(4.0 + b, 6.0 + b, 4.0 + b),
+                Pt3::new(2.0, knee_y, knee_z),
+                0.0,
+                -shin_ang,
+                box_uvs(0.0, 54.0, 4.0, 6.0, 4.0, vdiv),
+            );
+        }
+
+        self.render_faces(
+            ui,
+            &faces,
+            &texture,
+            feet,
+            height,
+            yaw,
+            SCENE_PITCH,
+            bob,
+            Some(9.0),
+            14.0,
+        );
+        let _ = scale;
+    }
+
+    /// A real 3D oak trunk: bark sides, square cut rings, firelit inner end.
+    fn paint_log3d(
+        &self,
+        ui: &egui::Ui,
+        feet: egui::Pos2,
+        height: f32,
+        center_x: f32,
+        length: f32,
+        fire_x: f32,
+        turn: f32,
+    ) {
+        let Some(texture) = &self.log_tex else {
+            return;
+        };
+        let side = UvRect {
+            u0: 0.0,
+            v0: 0.0,
+            u1: 0.5,
+            v1: 1.0,
+        };
+        let top = UvRect {
+            u0: 0.5,
+            v0: 0.0,
+            u1: 0.75,
+            v1: 1.0,
+        };
+        let rings = UvRect {
+            u0: 0.75,
+            v0: 0.25,
+            u1: 1.0,
+            v1: 0.75,
+        };
+        let uvs = [side, side, rings, rings, top, side];
+        let center = Pt3::new(center_x, SIT_DROP + LOG_TOP * 0.5, -1.0);
+        let mut faces = Vec::with_capacity(6);
+        push_box(
+            &mut faces,
+            center,
+            Pt3::new(length, LOG_TOP, 10.0),
+            center,
+            0.0,
+            0.0,
+            uvs,
+        );
+        if turn != 0.0 {
+            let (s, c) = turn.sin_cos();
+            for face in &mut faces {
+                for point in &mut face.pts {
+                    let dx = point.x - center.x;
+                    let dz = point.z - center.z;
+                    point.x = center.x + dx * c + dz * s;
+                    point.z = center.z - dx * s + dz * c;
+                }
+                let dx = face.normal.x;
+                let dz = face.normal.z;
+                face.normal.x = dx * c + dz * s;
+                face.normal.z = -dx * s + dz * c;
+            }
+        }
+        self.render_faces(
+            ui,
+            &faces,
+            texture,
+            feet,
+            height,
+            0.0,
+            SCENE_PITCH,
+            0.0,
+            Some(fire_x),
+            58.0,
+        );
+    }
+
+    /// A soft blocky contact shadow lying on the forest floor.
+    fn paint_ground_shadow(
+        &self,
+        ui: &egui::Ui,
+        feet: egui::Pos2,
+        height: f32,
+        center_x: f32,
+        length: f32,
+        depth: f32,
+        strength: u8,
+    ) {
+        let painter = ui.painter();
+        let y = SIT_DROP + 0.02;
+        for (grow, alpha_value) in [(2.4f32, strength / 2), (0.0, strength)] {
+            let hx = length * 0.5 + grow;
+            let hz = depth * 0.5 + grow;
+            let corners = [
+                Pt3::new(center_x - hx, y, -1.0 - hz),
+                Pt3::new(center_x + hx, y, -1.0 - hz),
+                Pt3::new(center_x + hx, y, -1.0 + hz),
+                Pt3::new(center_x - hx, y, -1.0 + hz),
+            ];
+            let mut pts = Vec::with_capacity(4);
+            for corner in corners {
+                let (p, _) = self.scene_point(corner, feet, height, 0.0, SCENE_PITCH, 0.0);
+                pts.push(p);
+            }
+            painter.add(egui::Shape::convex_polygon(
+                pts,
+                Color32::from_rgba_unmultiplied(0, 0, 0, alpha_value),
+                Stroke::NONE,
+            ));
+        }
+    }
+
+    fn page_mods(&mut self, ui: &mut egui::Ui) {
+        // Results always belong to the selected instance's version and loader.
+        let inst = self.current();
+        if self.search_version != inst.mc_version || self.search_loader != inst.loader {
+            self.hits.clear();
+            self.start_search();
+        }
+        let tabs = ["Mods", "Modpacks", "Resource packs", "Shaders"];
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            for (index, label) in tabs.iter().enumerate() {
+                let active = self.tab == index;
+                let response = ui.add(
+                    egui::Button::new(
+                        RichText::new(*label)
+                            .size(11.5)
+                            .color(if active { TEXT } else { MUTED }),
+                    )
+                    .fill(if active { CARD_HOVER } else { Color32::TRANSPARENT })
+                    .stroke(Stroke::new(1.0, if active { alpha(TEXT, 45) } else { LINE }))
+                    .rounding(Rounding::ZERO),
+                );
+                if response.clicked() && !active {
+                    self.tab = index;
+                    self.hits.clear();
+                    self.start_search();
+                    self.refresh_installed();
+                }
+            }
+        });
+        ui.add_space(12.0);
+
+        ui.horizontal(|ui| {
+            let toggle_w = 118.0;
+            let search_w = (ui.available_width() - toggle_w - 8.0).max(120.0);
+            let search = ui.add_sized(
+                [search_w, 26.0],
+                egui::TextEdit::singleline(&mut self.query)
+                    .hint_text("Search Modrinth…")
+                    .font(FontId::proportional(12.5)),
+            );
+            if search.changed() {
+                self.pending = Some(Instant::now());
+                self.mods_view = ModsView::Search;
+            }
+            let showing_installed = self.mods_view == ModsView::Installed;
+            let label = if showing_installed {
+                "Modrinth".to_string()
+            } else {
+                format!("Installed ({})", self.installed_mods.len())
+            };
+            let button = egui::Button::new(
+                RichText::new(label)
+                    .size(11.0)
+                    .color(if showing_installed {
+                        Color32::BLACK
+                    } else {
+                        TEXT
+                    }),
+            )
+            .fill(if showing_installed {
+                Color32::WHITE
+            } else {
+                CARD_HOVER
+            })
+            .stroke(Stroke::new(1.0, LINE))
+            .rounding(Rounding::ZERO);
+            if ui.add_sized([toggle_w, 26.0], button).clicked() {
+                self.mods_view = if showing_installed {
+                    ModsView::Search
+                } else {
+                    ModsView::Installed
+                };
+                if self.mods_view == ModsView::Installed {
+                    self.refresh_installed();
+                } else {
+                    self.delete_confirm = None;
+                }
+            }
+        });
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            let loader = if inst.loader == "ornithe" { "Ornithe" } else { "Fabric" };
+            let status = if self.mods_view == ModsView::Installed {
+                format!(
+                    "{} mods on disk  ·  {}  ·  {}",
+                    self.installed_mods.len(),
+                    inst.mc_version,
+                    loader
+                )
+            } else if self.searching {
+                "Searching Modrinth…".to_string()
+            } else if self.status.is_empty() {
+                "Type to search the live Modrinth catalogue".to_string()
+            } else {
+                self.status.clone()
+            };
+            let suffix = if self.mods_view == ModsView::Installed {
+                String::new()
+            } else {
+                format!("  ·  only {} · {} builds", inst.mc_version, loader)
+            };
+            ui.label(
+                RichText::new(format!("{}{}", status, suffix))
+                    .size(10.5)
+                    .color(DIM),
+            );
+            if self.live && self.mods_view == ModsView::Search {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new("LIVE").size(9.5).color(MUTED));
+                });
+            }
+        });
+        ui.add_space(10.0);
+
+        if self.mods_view == ModsView::Installed {
+            self.installed_list(ui);
+            return;
+        }
+
+        let hits = self.hits.clone();
+        let progress = self.progress.clone();
+        egui::ScrollArea::vertical()
+            .id_salt("mods-scroll")
+            .auto_shrink([false, false])
+            .max_height(ui.available_height())
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for hit in &hits {
+                        self.mod_card(ui, hit, &progress);
+                    }
+                });
+            });
+    }
+
+    fn mod_card(
+        &mut self,
+        ui: &mut egui::Ui,
+        hit: &modrinth::ModHit,
+        progress: &HashMap<String, f32>,
+    ) {
+        let size = Vec2::new(248.0, 122.0);
+        let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+        let painter = ui.painter().with_clip_rect(rect);
+        painter.rect_filled(rect, Rounding::ZERO, if response.hovered() { CARD_HOVER } else { CARD });
+        painter.rect_stroke(rect, Rounding::ZERO, Stroke::new(1.0, LINE));
+
+        let icon_rect = Rect::from_min_size(rect.left_top() + Vec2::new(12.0, 12.0), Vec2::splat(42.0));
+        match self.icon(ui.ctx(), &hit.icon_url) {
+            Some(texture) => {
+                painter.image(
+                    texture.id(),
+                    icon_rect,
+                    Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+            }
+            None => {
+                painter.rect_filled(icon_rect, Rounding::ZERO, CARD_HOVER);
+            }
+        }
+
+        painter.text(
+            icon_rect.right_top() + Vec2::new(10.0, 0.0),
+            Align2::LEFT_TOP,
+            truncate(ui.ctx(), &hit.name, 12.5, rect.width() - 86.0),
+            FontId::proportional(12.5),
+            TEXT,
+        );
+        painter.text(
+            icon_rect.right_top() + Vec2::new(10.0, 17.0),
+            Align2::LEFT_TOP,
+            truncate(ui.ctx(), &hit.author, 10.0, rect.width() - 86.0),
+            FontId::proportional(10.0),
+            DIM,
+        );
+        painter.text(
+            icon_rect.right_top() + Vec2::new(10.0, 31.0),
+            Align2::LEFT_TOP,
+            format!("{} downloads", human(hit.downloads)),
+            FontId::proportional(9.5),
+            DIM,
+        );
+        painter.text(
+            rect.left_bottom() + Vec2::new(12.0, -32.0),
+            Align2::LEFT_TOP,
+            truncate(ui.ctx(), &hit.description, 9.5, rect.width() - 96.0),
+            FontId::proportional(9.5),
+            MUTED,
+        );
+
+        let installed = self.hit_installed(hit);
+        let percent = progress
+            .iter()
+            .find(|(name, _)| name.to_lowercase().contains(&hit.slug.to_lowercase()))
+            .map(|(_, value)| *value)
+            .unwrap_or(0.0);
+        let button_rect = Rect::from_min_size(
+            egui::pos2(rect.right() - 74.0, rect.bottom() - 34.0),
+            Vec2::new(62.0, 24.0),
+        );
+        let label = if installed {
+            "Installed".to_string()
+        } else if percent > 0.0 {
+            format!("{}%", (percent * 100.0) as u32)
+        } else {
+            "Install".to_string()
+        };
+        let install = ui.interact(button_rect, egui::Id::new(("install", hit.id.clone())), Sense::click());
+        let fill = if installed {
+            Color32::from_rgb(34, 92, 62)
+        } else if install.hovered() {
+            Color32::from_rgb(236, 236, 242)
+        } else {
+            Color32::WHITE
+        };
+        painter.rect_filled(button_rect, Rounding::ZERO, fill);
+        painter.text(
+            button_rect.center(),
+            Align2::CENTER_CENTER,
+            label,
+            FontId::proportional(10.0),
+            if installed { Color32::WHITE } else { Color32::BLACK },
+        );
+        if install.clicked() && !installed {
+            self.install(hit);
+        }
+    }
+
+    fn page_downloads(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(format!("{} files", self.installed.len()))
+                    .size(11.0)
+                    .color(DIM),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add(ghost_button("Clear")).clicked() {
+                    self.installed.clear();
+                }
+                if ui.add(ghost_button("Open folder")).clicked() {
+                    open_in_file_manager(&self.current().mods_dir());
+                }
+            });
+        });
+        ui.add_space(10.0);
+        if self.installed.is_empty() {
+            ui.label(
+                RichText::new("Nothing installed yet. Everything you add from Mods & Packs shows up here.")
+                    .size(11.0)
+                    .color(DIM),
+            );
+            return;
+        }
+        let rows = self.installed.clone();
+        egui::ScrollArea::vertical()
+            .id_salt("downloads-scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                for (name, kind) in rows {
+                    let (rect, response) =
+                        ui.allocate_exact_size(Vec2::new(ui.available_width(), 46.0), Sense::click());
+                    let painter = ui.painter().with_clip_rect(rect);
+                    painter.rect_filled(rect, Rounding::ZERO, if response.hovered() { CARD_HOVER } else { CARD });
+                    painter.rect_stroke(rect, Rounding::ZERO, Stroke::new(1.0, LINE));
+                    painter.text(
+                        rect.left_center() + Vec2::new(14.0, 0.0),
+                        Align2::LEFT_CENTER,
+                        truncate(ui.ctx(), &name, 11.5, rect.width() - 120.0),
+                        FontId::proportional(11.5),
+                        TEXT,
+                    );
+                    painter.text(
+                        rect.right_center() - Vec2::new(14.0, 0.0),
+                        Align2::RIGHT_CENTER,
+                        kind,
+                        FontId::proportional(10.0),
+                        DIM,
+                    );
+                    ui.add_space(6.0);
+                }
+            });
+    }
+
+    fn page_console(&mut self, ui: &mut egui::Ui) {
+        let lines: Vec<LogLine> = self.logs.lock().unwrap().clone();
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new(format!("{} lines", lines.len()))
+                    .size(10.5)
+                    .color(DIM),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.add(ghost_button("Clear")).clicked() {
+                    self.logs.lock().unwrap().clear();
+                    self.console_seen = 0;
+                }
+                if ui.add(ghost_button("Copy")).clicked() {
+                    let text = lines
+                        .iter()
+                        .map(|line| line.text.clone())
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    ui.ctx().copy_text(text);
+                    self.toast(Level::Info, "Console copied");
+                }
+            });
+        });
+        ui.add_space(8.0);
+        egui::Frame::none()
+            .fill(Color32::from_rgb(8, 8, 11))
+            .rounding(Rounding::ZERO)
+            .stroke(Stroke::new(1.0, LINE))
+            .inner_margin(egui::Margin::same(12.0))
+            .show(ui, |ui| {
+                let height = ui.available_height().max(120.0);
+                egui::ScrollArea::vertical()
+                    .id_salt("console-scroll")
+                    .auto_shrink([false, false])
+                    .max_height(height)
+                    .stick_to_bottom(true)
+                    .show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = 2.0;
+                        for line in &lines {
+                            ui.label(
+                                RichText::new(&line.text)
+                                    .monospace()
+                                    .size(10.5)
+                                    .color(line.level.color()),
+                            );
+                        }
+                    });
+            });
+    }
+
+    fn page_settings(&mut self, ui: &mut egui::Ui) {
+        egui::ScrollArea::vertical()
+            .id_salt("settings-scroll")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                egui::Frame::none()
+                    .fill(CARD)
+                    .rounding(Rounding::ZERO)
+                    .stroke(Stroke::new(1.0, LINE))
+                    .inner_margin(egui::Margin::same(18.0))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(RichText::new("Performance").size(13.0).color(TEXT).strong());
+                        ui.add_space(8.0);
+                        let mut fast = self.config.insta_launch;
+                        if ui
+                            .checkbox(&mut fast, RichText::new("Fast launch").size(12.0).color(TEXT))
+                            .changed()
+                        {
+                            self.config.insta_launch = fast;
+                            self.config.save();
+                            self.toast(
+                                Level::Info,
+                                if fast { "Fast launch enabled" } else { "Fast launch disabled" },
+                            );
+                        }
+                        ui.label(
+                            RichText::new("Reuses the cached classpath so Play skips file checks and starts almost instantly.")
+                                .size(10.5)
+                                .color(DIM),
+                        );
+                        ui.add_space(8.0);
+                        if ui.add(ghost_button("Prepare fast launch")).clicked() {
+                            self.prepare_fast();
+                        }
+                        ui.add_space(14.0);
+                        ui.separator();
+                        ui.add_space(8.0);
+                        ui.label(RichText::new("Memory").size(12.0).color(TEXT));
+                        let mut ram = self.config.ram_mb;
+                        if ui
+                            .add(egui::Slider::new(&mut ram, 1024..=16384).suffix(" MB"))
+                            .changed()
+                        {
+                            self.config.ram_mb = ram;
+                            self.config.save();
+                        }
+                        ui.add_space(10.0);
+                        ui.label(RichText::new("Java path (empty = bundled/system)").size(12.0).color(TEXT));
+                        let mut java = self.config.java_path.clone();
+                        if ui
+                            .add(egui::TextEdit::singleline(&mut java).desired_width(f32::INFINITY))
+                            .changed()
+                        {
+                            self.config.java_path = java;
+                            self.config.save();
+                        }
+                    });
+                ui.add_space(14.0);
+                egui::Frame::none()
+                    .fill(CARD)
+                    .rounding(Rounding::ZERO)
+                    .stroke(Stroke::new(1.0, LINE))
+                    .inner_margin(egui::Margin::same(18.0))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(RichText::new("Account").size(13.0).color(TEXT).strong());
+                        ui.add_space(6.0);
+                        let name = self
+                            .session
+                            .as_ref()
+                            .map(|s| s.username.clone())
+                            .unwrap_or_else(|| "Not signed in".to_string());
+                        ui.label(RichText::new(name).size(12.0).color(MUTED));
+                        ui.add_space(8.0);
+                        ui.horizontal(|ui| {
+                            if self.session.is_some() {
+                                if ui.add(ghost_button("Sign out")).clicked() {
+                                    self.session = None;
+                                    self.head = None;
+                                    self.skin = None;
+                                    clear_session();
+                                    self.config.access_token.clear();
+                                    self.config.microsoft_uuid.clear();
+                                    self.config.username = "Player".into();
+                                    self.config.save();
+                                }
+                            } else if ui.add(solid_button("Sign in")).clicked() {
+                                self.start_login();
+                            }
+                            if ui.add(ghost_button("Data folder")).clicked() {
+                                open_in_file_manager(&paths::data_dir());
+                            }
+                        });
+                    });
+                ui.add_space(14.0);
+                ui.label(
+                    RichText::new(format!(
+                        "Noxil {} · data in {}",
+                        env!("CARGO_PKG_VERSION"),
+                        paths::data_dir().display()
+                    ))
+                    .size(10.0)
+                    .color(DIM),
+                );
+
+    // -------------------------------------------------------------- modals --
+
+    fn overlay_configure(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            if ui.add(ghost_button("Back")).clicked() {
+                self.config_open = false;
+            }
+            ui.add_space(6.0);
+            ui.label(RichText::new("Configure instance").size(17.0).color(TEXT).strong());
+        });
+        ui.add_space(12.0);
+        ui.horizontal_top(|ui| {
+            egui::Frame::none()
+                .fill(CARD)
+                .rounding(Rounding::ZERO)
+                .stroke(Stroke::new(1.0, LINE))
+                .inner_margin(egui::Margin::same(20.0))
+                .show(ui, |ui| {
+                    ui.set_width(400.0);
+                    ui.label(RichText::new("Name").size(10.5).color(DIM));
+                    ui.add(egui::TextEdit::singleline(&mut self.draft.name).desired_width(f32::INFINITY));
+                    ui.add_space(10.0);
+                    ui.label(RichText::new("Version").size(10.5).color(DIM));
+                    ui.horizontal(|ui| {
+                        for version in ["26.3", "1.8.9", "1.7.10"] {
+                            let active = self.draft.mc_version == version;
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        RichText::new(version)
+                                            .size(11.0)
+                                            .color(if active { Color32::BLACK } else { MUTED }),
+                                    )
+                                    .fill(if active { Color32::WHITE } else { Color32::TRANSPARENT })
+                                    .stroke(Stroke::new(1.0, LINE))
+                                    .rounding(Rounding::ZERO),
+                                )
+                                .clicked()
+                            {
+                                self.draft.mc_version = version.to_string();
+                                self.draft.loader = instance::loader_for_version(version);
+                            }
+                        }
+                        ui.label(
+                            RichText::new(if self.draft.mc_version == "1.8.9" { "Ornithe" } else { "Fabric" })
+                                .size(10.0)
+                                .color(DIM),
+                        );
+                    });
+                    ui.add_space(10.0);
+                    ui.label(RichText::new("Renderer").size(10.5).color(DIM));
+                    ui.horizontal(|ui| {
+                        for (value, label) in [("normal", "Default"), ("vulkan", "Vulkan")] {
+                            let active = self.config.renderer.eq_ignore_ascii_case(value);
+                            if ui
+                                .add(
+                                    egui::Button::new(
+                                        RichText::new(label)
+                                            .size(11.0)
+                                            .color(if active { Color32::BLACK } else { MUTED }),
+                                    )
+                                    .fill(if active { Color32::WHITE } else { Color32::TRANSPARENT })
+                                    .stroke(Stroke::new(1.0, LINE))
+                                    .rounding(Rounding::ZERO),
+                                )
+                                .clicked()
+                            {
+                                self.config.renderer = value.to_string();
+                                self.config.save();
+                                self.toast(Level::Info, format!("Renderer: {}", label));
+                            }
+                        }
+                    });
+                    ui.add_space(10.0);
+                    ui.label(RichText::new("Memory").size(10.5).color(DIM));
+                    ui.add(egui::Slider::new(&mut self.ram_draft, 1024..=16384).suffix(" MB"));
+                    ui.add_space(10.0);
+                    ui.label(RichText::new("Java path").size(10.5).color(DIM));
+                    ui.add(egui::TextEdit::singleline(&mut self.java_draft).desired_width(f32::INFINITY));
+                    ui.add_space(18.0);
+                    ui.horizontal(|ui| {
+                        if ui.add(solid_button("Save")).clicked() {
+                            self.apply_draft();
+                        }
+                        if ui.add(ghost_button("Open folder")).clicked() {
+                            let probe = instance::Instance {
+                                name: self.draft.name.clone(),
+                                ..self.draft.clone()
+                            };
+                            open_in_file_manager(&probe.dir());
+                        }
+                    });
+                });
+            ui.add_space(14.0);
+            egui::Frame::none()
+                .fill(CARD)
+                .rounding(Rounding::ZERO)
+                .stroke(Stroke::new(1.0, LINE))
+                .inner_margin(egui::Margin::same(20.0))
+                .show(ui, |ui| {
+                    ui.set_width(250.0);
+                    ui.label(RichText::new("Content").size(12.0).color(TEXT).strong());
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new(format!(
+                            "{} · {}",
+                            if self.draft.mc_version == "1.8.9" { "Ornithe" } else { "Fabric" },
+                            self.draft.mc_version
+                        ))
+                        .size(10.5)
+                        .color(MUTED),
+                    );
+                    ui.add_space(6.0);
+                    let text = if self.draft.mc_version == "1.8.9" {
+                        "The Noxil 1.8.9 jar and Argentum with its dependencies are installed on Play."
+                    } else {
+                        "The Noxil 26.3 jar and Sodium, Lithium, Krypton with their dependencies are installed on Play."
+                    };
+                    ui.label(RichText::new(text).size(10.0).color(DIM));
+                });
+        });
+    }
+    let index = self.selected;
+    if index >= self.instances.len() {
+    return;
+    }
+    let mut base = self.instances[index].clone();
+    let old_name = base.name.clone();
+    let old_version = base.mc_version.clone();
+    let new_name = if self.draft.name.trim().is_empty() {
+    old_name.clone()
+    } else {
+    self.draft.name.trim().to_string()
+    };
+    let new_version = self.draft.mc_version.clone();
+
+    if new_name != old_name {
+    let old_dir = base.dir();
+    base.name = new_name;
+    let new_dir = base.dir();
+    if old_dir.exists() && !new_dir.exists() {
+    if let Some(parent) = new_dir.parent() {
+    let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::rename(&old_dir, &new_dir);
+    }
+    }
+    if new_version != old_version {
+    let mods = base.mods_dir();
+    if mods.exists() {
+    let parked = base.dir().join(format!("mods-{}", old_version));
+    let _ = std::fs::rename(&mods, parked);
+    }
+    }
+    base.mc_version = new_version;
+    base.loader = instance::loader_for_version(&base.mc_version);
+    base.save();
+    if let Some(slot) = self.instances.get_mut(index) {
+    *slot = base;
+    }
+    self.config.ram_mb = self.ram_draft;
+    self.config.java_path = self.java_draft.clone();
+    self.config.save();
+    self.save_active();
+    self.hits.clear();
+    if self.page == Page::Mods {
+    self.start_search();
+    }
+    self.config_open = false;
+    self.toast(Level::Ok, "Instance saved");
+    let inst = self.current();
+    let logs = self.logs.clone();
+    let renderer = self.config.renderer.clone();
+    std::thread::spawn(move || {
+    let _ = seed_instance(&inst, &renderer, &logs);
+    });
+    }
+
+    fn cancel_login(&mut self) {
+    self.login_open = false;
+    self.login_busy = false;
+    self.login_code = None;
+    self.login_status = None;
+    }
+
+    fn overlay_sign_in(&mut self, ui: &mut egui::Ui) {
+    ui.horizontal(|ui| {
+    if ui.add(ghost_button("Back")).clicked() {
+    self.cancel_login();
+    }
+    ui.add_space(6.0);
+    ui.label(RichText::new("Sign in with Microsoft").size(17.0).color(TEXT).strong());
+    });
+    ui.add_space(12.0);
+    egui::Frame::none()
+    .fill(CARD)
+    .rounding(Rounding::ZERO)
+    .stroke(Stroke::new(1.0, LINE))
+    .inner_margin(egui::Margin::same(24.0))
+    .show(ui, |ui| {
+    ui.set_width(440.0);
+    match &self.login_code {
+    Some((code, url)) => {
+    ui.label(RichText::new("Open this page and enter the code").size(11.0).color(DIM));
+    ui.add_space(6.0);
+    if ui
+    .add(
+    egui::Button::new(RichText::new(url.clone()).size(11.0).color(MUTED))
+    .fill(Color32::TRANSPARENT)
+    .stroke(Stroke::new(1.0, LINE))
+    .rounding(Rounding::ZERO),
+    )
+    .clicked()
+    {
+    ui.ctx().open_url(egui::OpenUrl::new_tab(url.clone()));
+    }
+    ui.add_space(14.0);
+    ui.label(RichText::new(code.clone()).size(32.0).color(TEXT).strong());
+    }
+    None => {
+    ui.label(RichText::new("Requesting a device code…").size(11.0).color(MUTED));
+    }
+    }
+    if let Some(status) = self.login_status.clone() {
+    ui.add_space(10.0);
+    ui.label(RichText::new(status).size(10.5).color(MUTED));
+    }
+    });
+    }
+
+    fn toasts_ui(&mut self, ctx: &egui::Context) {
+    let now = self.time;
+    self.toasts.retain(|toast| now - toast.born < 5.0);
+    let toasts: Vec<(String, Level, f32)> = self
+    .toasts
+    .iter()
+    .map(|toast| (toast.text.clone(), toast.level, now - toast.born))
+    .collect();
+    for (index, (text, level, age)) in toasts.iter().enumerate() {
+    let fade = (1.0 - ((age - 4.0) / 1.0).max(0.0)).clamp(0.0, 1.0);
+    egui::Area::new(egui::Id::new(("toast", index)))
+    .order(egui::Order::Foreground)
+    .anchor(Align2::RIGHT_BOTTOM, [-24.0, -24.0 - index as f32 * 44.0])
+    .show(ctx, |ui| {
+    egui::Frame::none()
+    .fill(alpha(CARD, (240.0 * fade) as u8))
+    .rounding(Rounding::ZERO)
+    .stroke(Stroke::new(1.0, LINE))
+    .inner_margin(egui::Margin::symmetric(12.0, 8.0))
+    .show(ui, |ui| {
+    ui.label(
+    RichText::new(text)
+    .size(11.0)
+    .color(alpha(level.color(), (255.0 * fade) as u8)),
+    );
+    });
+    });
+    }
+    }
+}
+
+impl eframe::App for App {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    let dt = ctx.input(|i| i.stable_dt).min(0.05);
+    self.time += dt;
+    self.anim = (self.anim + dt * 4.5).min(1.0);
+    self.skin_anim = (self.skin_anim + dt * 0.8).min(1.0);
+    self.campfire_anim = (self.campfire_anim + dt * 2.0) % 6.28;
+    self.greeting_timer += dt;
+    self.greet_hold = (self.greet_hold - dt).max(0.0);
+        // When the Java process exits on its own, go back to PLAY.
+    let was_running = matches!(&*self.launch_state.lock().unwrap(), LaunchState::Done(_));
+    if was_running && !self.game_alive() {
+    *self.launch_state.lock().unwrap() = LaunchState::Idle;
+    *self.game_pid.lock().unwrap() = None;
+    self.toast(Level::Info, "Minecraft closed");
+    }
+    if self.greeting_timer > 16.0 {
+    self.greeting_timer = 0.0;
+    self.greeting_index = (self.greeting_index + 1) % self.greetings.len().max(1);
+    self.greet_hold = 5.0;
+    }
+    let busy = self.searching
+    || self.launching.load(Ordering::Relaxed)
+    || self.fast_busy
+    || !self.toasts.is_empty()
+    || self.anim < 1.0
+    || self.config_open
+    || self.login_busy
+    || self.instance_picker
+    || self.greet_hold > 0.0
+    || self.page == Page::Home;
+    if busy {
+    self.animate_particles(dt);
+    }
+    self.drain(ctx);
+    self.poll_search();
+    ctx.request_repaint_after(Duration::from_millis(if busy { 16 } else { 150 }));
+
+    egui::CentralPanel::default()
+    .frame(egui::Frame::none().fill(BG))
+    .show(ctx, |ui| {
+    self.paint_background(ui);
+                // Content first, then the floating top bar so it stays visible
+                // above the scene and above page overlays.
+    self.body(ui);
+    self.top_bar(ui);
+    });
+
+    self.toasts_ui(ctx);
+    }
+}
+
+fn face_image(bytes: &[u8]) -> Option<egui::ColorImage> {
+    let image = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let (width, height) = image.dimensions();
+    if width < 16 || height < 16 {
+    return None;
+    }
+    let scale = 8u32;
+    let size = 8 * scale;
+    let mut pixels = Vec::with_capacity((size * size) as usize);
+    for y in 0..size {
+    for x in 0..size {
+    let base = image.get_pixel((8 + x / scale).min(width - 1), (8 + y / scale).min(height - 1));
+    let overlay = if width >= 48 && height >= 16 {
+    *image.get_pixel((40 + x / scale).min(width - 1), (8 + y / scale).min(height - 1))
+    } else {
+    image::Rgba([0, 0, 0, 0])
+    };
+    let mut rgb = [base[0] as u32, base[1] as u32, base[2] as u32];
+    let mut alpha_value = base[3] as u32;
+    if overlay[3] > 0 {
+    let a = overlay[3] as u32;
+    for channel in 0..3 {
+    rgb[channel] = (overlay[channel] as u32 * a + rgb[channel] * (255 - a)) / 255;
+    }
+    alpha_value = (a + alpha_value * (255 - a) / 255).min(255);
+    }
+    pixels.push(Color32::from_rgba_unmultiplied(
+    rgb[0] as u8,
+    rgb[1] as u8,
+    rgb[2] as u8,
+    alpha_value as u8,
+    ));
+    }
+    }
+    Some(egui::ColorImage {
+    size: [size as usize, size as usize],
+    pixels,
+    })
+}
+
+fn square_image(bytes: &[u8], side: usize) -> Option<egui::ColorImage> {
+    let image = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let (width, height) = image.dimensions();
+    if width == 0 || height == 0 {
+    return None;
+    }
+    let mut pixels = Vec::with_capacity(side * side);
+    for y in 0..side {
+    for x in 0..side {
+    let sx = (x as u32 * width / side as u32).min(width - 1);
+    let sy = (y as u32 * height / side as u32).min(height - 1);
+    let pixel = image.get_pixel(sx, sy);
+    pixels.push(Color32::from_rgba_unmultiplied(
+    pixel[0], pixel[1], pixel[2], pixel[3],
+    ));
+    }
+    }
+    Some(egui::ColorImage {
+    size: [side, side],
+    pixels,
+    })
+}
+
+/// Decode a Minecraft skin, returning the texture plus slim/legacy hints.
+fn skin_image(bytes: &[u8]) -> Option<(egui::ColorImage, bool, bool)> {
+    let image = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let (width, height) = image.dimensions();
+    if width < 64 || height < 32 {
+    return None;
+    }
+    let legacy = height < 64;
+    // Slim skins leave the last arm column transparent.
+    let slim = !legacy
+    && image
+    .get_pixel(
+    (54 * width / 64).min(width - 1),
+    (20 * height / 64).min(height - 1),
+    )[3]
+    == 0;
+    let mut pixels = Vec::with_capacity((width * height) as usize);
+    for pixel in image.pixels() {
+    pixels.push(Color32::from_rgba_unmultiplied(
+    pixel[0], pixel[1], pixel[2], pixel[3],
+    ));
+    }
+    Some((
+    egui::ColorImage {
+    size: [width as usize, height as usize],
+    pixels,
+    },
+    slim,
+    legacy,
+    ))
+}
+
+/// Bundle a blocky Minecraft-style typeface so every screen reads like the game.
+fn install_fonts(ctx: &egui::Context) {
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.insert(
+    "monocraft".to_owned(),
+    egui::FontData::from_static(include_bytes!("../assets/Monocraft.ttf")).into(),
+    );
+    for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+    if let Some(list) = fonts.families.get_mut(&family) {
+    list.insert(0, "monocraft".to_owned());
+    }
+    }
+    ctx.set_fonts(fonts);
+}
+
+fn style(ctx: &egui::Context) {
+    let mut visuals = egui::Visuals::dark();
+    visuals.panel_fill = BG;
+    visuals.window_fill = Color32::from_rgb(11, 11, 15);
+    visuals.extreme_bg_color = Color32::from_rgb(8, 8, 11);
+    visuals.faint_bg_color = CARD;
+    visuals.override_text_color = Some(TEXT);
+    visuals.selection.bg_fill = alpha(TEXT, 40);
+    visuals.selection.stroke = Stroke::new(1.0, TEXT);
+    visuals.widgets.noninteractive.bg_fill = CARD;
+    visuals.widgets.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
+    visuals.widgets.inactive.bg_fill = CARD;
+    visuals.widgets.inactive.bg_stroke = Stroke::new(1.0, LINE);
+    visuals.widgets.hovered.bg_fill = CARD_HOVER;
+    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, alpha(TEXT, 40));
+    visuals.widgets.active.bg_fill = Color32::from_rgb(30, 30, 38);
+    visuals.widgets.active.bg_stroke = Stroke::new(1.0, alpha(TEXT, 60));
+    visuals.window_rounding = Rounding::ZERO;
+    visuals.window_shadow = egui::epaint::Shadow::NONE;
+    visuals.popup_shadow = egui::epaint::Shadow::NONE;
+    ctx.set_visuals(visuals);
+    let mut style = (*ctx.style()).clone();
+    style.spacing.item_spacing = Vec2::new(8.0, 8.0);
+    style.spacing.button_padding = Vec2::new(10.0, 6.0);
+    ctx.set_style(style);
+}
+
+fn main() -> eframe::Result<()> {
+    if std::env::args().any(|arg| arg == "--prepare") {
+    let config = config::Config::load();
+    let instances = instance::list_instances();
+    let inst = instances
+    .iter()
+    .find(|i| i.name == "26.3")
+    .cloned()
+    .unwrap_or_default();
+    let message = move |line: String| println!("{}", line);
+    let result = launch::launch(&inst, &config, message, true, false);
+    println!("prepare ok={} error={}", result.ok, result.error);
+    std::process::exit(if result.ok { 0 } else { 1 });
+    }
+    let options = eframe::NativeOptions {
+    viewport: egui::ViewportBuilder::default()
+    .with_inner_size([1180.0, 720.0])
+    .with_min_inner_size([980.0, 600.0])
+    .with_title("Noxil Client"),
+    ..Default::default()
+    };
+    eframe::run_native(
+    "Noxil Client",
+    options,
+    Box::new(|cc| Ok(Box::new(App::new(cc)))),
+    )
+}
+    fn page_friends(&mut self, ui: &mut egui::Ui) {
+        ui.heading("Friends and Chat");
+        ui.label("Friends screen - under development");
+        ui.add_space(20.0);
+        ui.label("This feature will show your friends list and chat");
+    }
