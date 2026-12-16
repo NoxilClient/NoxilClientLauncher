@@ -38,9 +38,21 @@ jobs:
         run: |
           $env:Path = [System.Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path','User')
           refreshenv
-          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
-            $nsis = 'C:\Program Files (x86)\NSIS\makensis.exe'
-            if (Test-Path $nsis) { & $nsis installer.nsi } else { throw 'makensis not found' }
+          $mk = Get-Command makensis -ErrorAction SilentlyContinue
+          if (-not $mk) {
+            $candidates = @(
+              'C:\Program Files (x86)\NSIS\makensis.exe',
+              'C:\Program Files\NSIS\makensis.exe',
+              'C:\ProgramData\chocolatey\bin\makensis.exe',
+              'C:\ProgramData\chocolatey\lib\nsis\tools\makensis.exe'
+            )
+            $mkPath = $candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $mkPath) {
+              $found = Get-ChildItem -Path 'C:\' -Filter 'makensis.exe' -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($found) { $mkPath = $found.FullName }
+            }
+            if (-not $mkPath) { throw 'makensis not found' }
+            & $mkPath installer.nsi
           } else {
             makensis installer.nsi
           }
