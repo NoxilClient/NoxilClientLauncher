@@ -1,6 +1,6 @@
 use std::env;
 
-pub const UPDATE_REPO: &str = "yourname/noxil-launcher";
+pub const UPDATE_REPO: &str = "NoxilClient/NoxilClientLauncher";
 
 pub fn latest_release_version() -> Option<String> {
     let repo = env::var("NOXIL_UPDATE_REPO").unwrap_or_else(|_| UPDATE_REPO.to_string());
