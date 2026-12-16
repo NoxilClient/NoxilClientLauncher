@@ -63,7 +63,6 @@ jobs:
         with:
           name: noxil-windows
           path: |
-            target/release/noxil-launcher.exe
             Noxil-Client-Setup.exe
 
   build-macos:
@@ -91,7 +90,7 @@ jobs:
             <key>CFBundleIdentifier</key>
             <string>com.noxil.client</string>
             <key>CFBundleVersion</key>
-            <string>0.1.1</string>
+            <string>0.1.2</string>
           </dict>
           </plist>
           PLIST

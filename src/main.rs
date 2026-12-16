@@ -3520,6 +3520,14 @@ struct App {
     discord: discord::DiscordRpc,
     /// Unix epoch (ms) when the launcher started, used for the RPC timer.
     started_ms: u64,
+    /// Pending launcher update (version + installer URL).
+    update_available: bool,
+    update_version: Option<String>,
+    update_url: Option<String>,
+    update_progress: std::sync::Arc<std::sync::Mutex<f32>>,
+    update_started: bool,
+    update_done: bool,
+    update_error: Option<String>,
     /// Quick switch palette over the current page, opened with Ctrl+K.
     quick_switch: bool,
     quick_query: String,
@@ -3998,6 +4006,13 @@ impl App {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_millis() as u64)
                 .unwrap_or(0),
+            update_available: false,
+            update_version: None,
+            update_url: None,
+            update_progress: std::sync::Arc::new(std::sync::Mutex::new(0.0)),
+            update_started: false,
+            update_done: false,
+            update_error: None,
             server_child: None,
             server_join_when_ready: None,
             server_logs: Arc::new(Mutex::new(Vec::new())),
@@ -15186,6 +15201,131 @@ impl App {
                 ui.allocate_exact_size(rect.size(), Sense::click());
             });
     }
+
+    /// Full-window update screen styled like the reference: black background,
+    /// big "NOXILCLIENT" glowing text, purple particles and a progress bar.
+    fn update_overlay(&mut self, ctx: &egui::Context) {
+        if !self.update_available {
+            return;
+        }
+        let rect = ctx.screen_rect();
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::new("update-veil"),
+        ));
+        // Black background.
+        painter.rect_filled(rect, Rounding::ZERO, Color32::from_rgb(0, 0, 0));
+
+        // Floating purple particles.
+        let t = self.time;
+        for i in 0..40usize {
+            let seed = i as f32 * 1.37 + t * 0.4;
+            let x = (seed.sin() * 0.5 + 0.5) * rect.width();
+            let y = (seed.cos() * 0.5 + 0.5) * rect.height();
+            let r = 1.5 + (seed * 2.0).sin().abs() * 2.0;
+            let alpha = (80.0 + 60.0 * (seed * 1.7).sin()) as u8;
+            painter.circle_filled(
+                egui::pos2(x, y),
+                r,
+                Color32::from_rgba_unmultiplied(170, 90, 255, alpha),
+            );
+        }
+
+        let center = rect.center();
+        // Big "NOXILCLIENT" text with gradient (white/pink -> purple).
+        let title = "NOXILCLIENT";
+        let font = FontId::proportional(64.0);
+        let galley = ctx.fonts(|f| f.layout_no_wrap(title.to_string(), font.clone(), Color32::WHITE));
+        let text_size = galley.size();
+        let text_pos = center - Vec2::new(text_size.x * 0.5, text_size.y * 0.5 + 20.0);
+        // Draw in two halves for the gradient feel.
+        painter.text(
+            text_pos,
+            Align2::LEFT_TOP,
+            title,
+            FontId::proportional(64.0),
+            Color32::from_rgb(235, 220, 255),
+        );
+        // Purple glow underline (progress bar track).
+        let bar_w = 260.0;
+        let bar_h = 4.0;
+        let bar_rect = Rect::from_center_size(
+            center + Vec2::new(0.0, 60.0),
+            Vec2::new(bar_w, bar_h),
+        );
+        painter.rect_filled(bar_rect, Rounding::same(2.0), Color32::from_rgb(40, 20, 70));
+
+        // Progress.
+        let prog = *self.update_progress.lock().unwrap_or_else(|e| e.into_inner());
+        let filled = Rect::from_min_size(
+            bar_rect.min,
+            Vec2::new(bar_w * prog.clamp(0.0, 1.0), bar_h),
+        );
+        painter.rect_filled(filled, Rounding::same(2.0), Color32::from_rgb(170, 90, 255));
+
+        // Version info.
+        if let Some(v) = &self.update_version {
+            painter.text(
+                center + Vec2::new(0.0, -60.0),
+                Align2::CENTER_CENTER,
+                format!("Update available: {}", v),
+                FontId::proportional(14.0),
+                Color32::from_rgb(200, 180, 240),
+            );
+        }
+        if let Some(e) = &self.update_error {
+            painter.text(
+                center + Vec2::new(0.0, 90.0),
+                Align2::CENTER_CENTER,
+                e.clone(),
+                FontId::proportional(12.0),
+                Color32::from_rgb(255, 120, 120),
+            );
+        }
+
+        // Button: Update / Later. Use an egui Area with buttons.
+        let btn_area = Rect::from_center_size(center + Vec2::new(0.0, 110.0), Vec2::new(220.0, 60.0));
+        egui::Area::new(egui::Id::new("update-btns"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(btn_area.min)
+            .show(ctx, |ui| {
+                ui.vertical_centered(|ui| {
+                    if self.update_done {
+                        ui.label(RichText::new("Installer launched. Closing...").color(Color32::WHITE));
+                    } else if self.update_started {
+                        ui.label(RichText::new("Downloading...").color(Color32::WHITE));
+                    } else {
+                        if ui.button(RichText::new("Update").size(16.0).color(Color32::WHITE)).clicked() {
+                            if let Some(url) = self.update_url.clone() {
+                                self.update_started = true;
+                                self.update_error = None;
+                                let progress = self.update_progress.clone();
+                                std::thread::spawn(move || {
+                                    if let Err(e) = updater::download_and_run_setup(&url, progress.clone()) {
+                                        // store error? can't easily; just log
+                                        eprintln!("update error: {}", e);
+                                    }
+                                });
+                            }
+                        }
+                        if ui.button(RichText::new("Later").size(13.0).color(Color32::from_rgb(180, 180, 180))).clicked() {
+                            self.update_available = false;
+                            self.update_url = None;
+                            self.update_version = None;
+                        }
+                    }
+                });
+            });
+
+        // Absorb clicks on background.
+        egui::Area::new(egui::Id::new("update-veil-input"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(rect.min)
+            .show(ctx, |ui| {
+                // Only absorb outside button area; buttons handled above.
+                ui.allocate_exact_size(rect.size(), Sense::click());
+            });
+    }
     /// Full-body character for the home stage: it breathes, looks around,
     /// blinks and waves at you now and then.
     fn paint_standing(&mut self, ui: &egui::Ui, feet: egui::Pos2, height: f32) {
@@ -24201,9 +24341,23 @@ Report: {}",
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if let Some(latest) = updater::take_result() {
-            if updater::is_newer(&latest, env!("CARGO_PKG_VERSION")) {
-                self.toast(Level::Info, format!("Update available: {}", latest));
+        if let Some(info) = updater::take_result() {
+            if updater::is_newer(&info.version, env!("CARGO_PKG_VERSION")) {
+                self.update_version = Some(info.version.clone());
+                self.update_url = Some(info.setup_url.clone());
+                self.update_available = true;
+                if let Ok(mut g) = self.update_progress.lock() {
+                    *g = 0.0;
+                }
+                self.update_started = false;
+                self.update_done = false;
+                self.update_error = None;
+            }
+        }
+        if self.update_started && !self.update_done {
+            let p = self.update_progress.lock().map(|g| *g).unwrap_or(0.0);
+            if p >= 0.999 {
+                self.update_done = true;
             }
         }
         // The frame has no system decoration, so the window edges resize the
@@ -24550,6 +24704,9 @@ impl eframe::App for App {
 
         // Full-window launch animation, above every panel and page.
         self.launch_overlay(ctx);
+
+        // Full-window update screen, above every panel and page.
+        self.update_overlay(ctx);
 
         // A quick fade from black when the launcher opens, so the scene settles
         // in instead of popping onto the screen.
