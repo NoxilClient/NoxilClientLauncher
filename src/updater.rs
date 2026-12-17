@@ -6,10 +6,31 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 pub const UPDATE_REPO: &str = "NoxilClient/NoxilClientLauncher";
 
+/// Release asset for the current operating system.
+pub fn asset_name() -> &'static str {
+    #[cfg(target_os = "windows")]
+    {
+        "Noxil-Client-Setup.exe"
+    }
+    #[cfg(target_os = "macos")]
+    {
+        "Noxil-Client-macOS.zip"
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        "Noxil-Client-x86_64.AppImage"
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos", unix)))]
+    {
+        "Noxil-Client-Setup.exe"
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct UpdateInfo {
     pub version: String,
-    pub setup_url: String,
+    pub asset_url: String,
+    pub asset_name: String,
 }
 
 pub fn latest_release() -> Option<UpdateInfo> {
@@ -26,18 +47,23 @@ pub fn latest_release() -> Option<UpdateInfo> {
     let json: serde_json::Value = resp.into_json().ok()?;
     let version = json.get("tag_name")?.as_str()?.trim_start_matches('v').to_string();
     let assets = json.get("assets")?.as_array()?;
-    let setup_url = assets
+    let wanted = asset_name();
+    let asset_url = assets
         .iter()
         .filter_map(|a| {
             let name = a.get("name")?.as_str()?;
-            if name.eq_ignore_ascii_case("Noxil-Client-Setup.exe") {
+            if name.eq_ignore_ascii_case(wanted) {
                 a.get("browser_download_url")?.as_str().map(|s| s.to_string())
             } else {
                 None
             }
         })
         .next()?;
-    Some(UpdateInfo { version, setup_url })
+    Some(UpdateInfo {
+        version,
+        asset_url,
+        asset_name: wanted.to_string(),
+    })
 }
 
 static UPDATE_RESULT: OnceLock<Mutex<Option<UpdateInfo>>> = OnceLock::new();
@@ -78,12 +104,7 @@ pub fn is_newer(latest: &str, current: &str) -> bool {
     false
 }
 
-/// Download the installer to a temp path, reporting progress 0..1 into `progress`.
-/// Then launch it. Returns the path to the downloaded installer on success.
-pub fn download_and_run_setup(
-    url: &str,
-    progress: Arc<Mutex<f32>>,
-) -> Result<PathBuf, String> {
+fn download_to(url: &str, dest: &PathBuf, progress: Arc<Mutex<f32>>) -> Result<(), String> {
     let agent = ureq::AgentBuilder::new()
         .timeout(std::time::Duration::from_secs(300))
         .user_agent("noxil-launcher")
@@ -94,8 +115,7 @@ pub fn download_and_run_setup(
         .and_then(|v| v.parse::<u64>().ok())
         .unwrap_or(0);
     let mut reader = resp.into_reader();
-    let dest = std::env::temp_dir().join("Noxil-Client-Setup.exe");
-    let mut file = File::create(&dest).map_err(|e| format!("create file: {}", e))?;
+    let mut file = File::create(dest).map_err(|e| format!("create file: {}", e))?;
     let mut buffer = [0u8; 64 * 1024];
     let mut done = 0u64;
     loop {
@@ -115,15 +135,83 @@ pub fn download_and_run_setup(
     if let Ok(mut g) = progress.lock() {
         *g = 1.0;
     }
-    // Launch the installer.
+    Ok(())
+}
+
+/// Download the release asset for this OS, then install or start it.
+/// Returns the path of the downloaded or installed file on success.
+pub fn download_and_apply(
+    url: &str,
+    asset: &str,
+    progress: Arc<Mutex<f32>>,
+) -> Result<PathBuf, String> {
+    let dest = std::env::temp_dir().join(format!("noxil-update-{}-{}", std::process::id(), asset));
+    download_to(url, &dest, progress)?;
+
     #[cfg(target_os = "windows")]
     {
-        std::process::Command::new(&dest).spawn().map_err(|e| format!("spawn: {}", e))?;
+        std::process::Command::new(&dest)
+            .spawn()
+            .map_err(|e| format!("spawn: {}", e))?;
+        return Ok(dest);
     }
-    #[cfg(not(target_os = "windows"))]
+
+    #[cfg(all(unix, not(target_os = "macos")))]
     {
-        // On non-Windows, just open the file location; installer is Windows-only.
-        let _ = std::process::Command::new("xdg-open").arg(&dest).spawn();
+        use std::os::unix::fs::PermissionsExt;
+        let mut perms = std::fs::metadata(&dest)
+            .map_err(|e| format!("metadata: {}", e))?
+            .permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&dest, perms).map_err(|e| format!("chmod: {}", e))?;
+
+        let target = env::var_os("APPIMAGE")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                let home = env::var_os("HOME")
+                    .map(PathBuf::from)
+                    .unwrap_or_else(|| PathBuf::from("."));
+                let downloads = home.join("Downloads");
+                let _ = std::fs::create_dir_all(&downloads);
+                downloads.join(asset)
+            });
+
+        if let Some(dir) = target.parent() {
+            let _ = std::fs::create_dir_all(dir);
+            let tmp = dir.join(format!(".{}.update", asset));
+            std::fs::copy(&dest, &tmp).map_err(|e| format!("copy: {}", e))?;
+            let mut perms = std::fs::metadata(&tmp)
+                .map_err(|e| format!("metadata: {}", e))?
+                .permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&tmp, perms).map_err(|e| format!("chmod: {}", e))?;
+            std::fs::rename(&tmp, &target).map_err(|e| format!("replace: {}", e))?;
+        }
+        let _ = std::fs::remove_file(&dest);
+
+        std::process::Command::new(&target)
+            .spawn()
+            .map_err(|e| format!("spawn: {}", e))?;
+        // The new AppImage is now running in place of this launcher.
+        std::process::exit(0);
     }
-    Ok(dest)
+
+    #[cfg(target_os = "macos")]
+    {
+        let home = env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("."));
+        let downloads = home.join("Downloads");
+        let _ = std::fs::create_dir_all(&downloads);
+        let target = downloads.join(asset);
+        std::fs::copy(&dest, &target).map_err(|e| format!("copy: {}", e))?;
+        let _ = std::fs::remove_file(&dest);
+        let _ = std::process::Command::new("open").arg(&target).spawn();
+        return Ok(target);
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "macos", unix)))]
+    {
+        return Ok(dest);
+    }
 }

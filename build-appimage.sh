@@ -13,7 +13,7 @@ cp assets/noxil-launcher.png AppDir/noxil-launcher.png
 cat > AppDir/noxil-launcher.desktop <<DESK
 [Desktop Entry]
 Type=Application
-Name=NoxilLacunher
+Name=Noxil Client
 Exec=noxil-launcher
 Icon=noxil-launcher
 Categories=Game;
@@ -44,6 +44,5 @@ if ! command -v mksquashfs >/dev/null 2>&1; then
   fi
 fi
 
-ARCH=x86_64 ./appimagetool --appimage-extract-and-run "$PWD/AppDir" "$PWD/NoxilLacunher-x86_64.AppImage"
-cp -f "$PWD/NoxilLacunher-x86_64.AppImage" "$PWD/Noxil-Client-x86_64.AppImage"
-echo "Fatto: NoxilLacunher-x86_64.AppImage e Noxil-Client-x86_64.AppImage"
+ARCH=x86_64 ./appimagetool --appimage-extract-and-run "$PWD/AppDir" "$PWD/Noxil-Client-x86_64.AppImage"
+echo "Fatto: Noxil-Client-x86_64.AppImage"

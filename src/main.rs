@@ -3524,7 +3524,9 @@ struct App {
     update_available: bool,
     update_version: Option<String>,
     update_url: Option<String>,
+    update_asset: Option<String>,
     update_progress: std::sync::Arc<std::sync::Mutex<f32>>,
+    update_error_shared: std::sync::Arc<std::sync::Mutex<Option<String>>>,
     update_started: bool,
     update_done: bool,
     update_error: Option<String>,
@@ -4009,7 +4011,9 @@ impl App {
             update_available: false,
             update_version: None,
             update_url: None,
+            update_asset: None,
             update_progress: std::sync::Arc::new(std::sync::Mutex::new(0.0)),
+            update_error_shared: std::sync::Arc::new(std::sync::Mutex::new(None)),
             update_started: false,
             update_done: false,
             update_error: None,
@@ -15283,6 +15287,14 @@ impl App {
             );
         }
 
+        // Absorb clicks on the background, below the buttons.
+        egui::Area::new(egui::Id::new("update-veil-input"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(rect.min)
+            .show(ctx, |ui| {
+                ui.allocate_exact_size(rect.size(), Sense::click());
+            });
+
         // Button: Update / Later. Use an egui Area with buttons.
         let btn_area = Rect::from_center_size(center + Vec2::new(0.0, 110.0), Vec2::new(220.0, 60.0));
         egui::Area::new(egui::Id::new("update-btns"))
@@ -15296,14 +15308,16 @@ impl App {
                         ui.label(RichText::new("Downloading...").color(Color32::WHITE));
                     } else {
                         if ui.button(RichText::new("Update").size(16.0).color(Color32::WHITE)).clicked() {
-                            if let Some(url) = self.update_url.clone() {
+                            if let (Some(url), Some(asset)) = (self.update_url.clone(), self.update_asset.clone()) {
                                 self.update_started = true;
                                 self.update_error = None;
                                 let progress = self.update_progress.clone();
+                                let error_shared = self.update_error_shared.clone();
                                 std::thread::spawn(move || {
-                                    if let Err(e) = updater::download_and_run_setup(&url, progress.clone()) {
-                                        // store error? can't easily; just log
-                                        eprintln!("update error: {}", e);
+                                    if let Err(e) = updater::download_and_apply(&url, &asset, progress.clone()) {
+                                        if let Ok(mut g) = error_shared.lock() {
+                                            *g = Some(e);
+                                        }
                                     }
                                 });
                             }
@@ -15311,20 +15325,13 @@ impl App {
                         if ui.button(RichText::new("Later").size(13.0).color(Color32::from_rgb(180, 180, 180))).clicked() {
                             self.update_available = false;
                             self.update_url = None;
+                            self.update_asset = None;
                             self.update_version = None;
                         }
                     }
                 });
             });
 
-        // Absorb clicks on background.
-        egui::Area::new(egui::Id::new("update-veil-input"))
-            .order(egui::Order::Foreground)
-            .fixed_pos(rect.min)
-            .show(ctx, |ui| {
-                // Only absorb outside button area; buttons handled above.
-                ui.allocate_exact_size(rect.size(), Sense::click());
-            });
     }
     /// Full-body character for the home stage: it breathes, looks around,
     /// blinks and waves at you now and then.
@@ -24344,7 +24351,8 @@ impl eframe::App for App {
         if let Some(info) = updater::take_result() {
             if updater::is_newer(&info.version, env!("CARGO_PKG_VERSION")) {
                 self.update_version = Some(info.version.clone());
-                self.update_url = Some(info.setup_url.clone());
+                self.update_url = Some(info.asset_url.clone());
+                self.update_asset = Some(info.asset_name.clone());
                 self.update_available = true;
                 if let Ok(mut g) = self.update_progress.lock() {
                     *g = 0.0;
@@ -24352,6 +24360,12 @@ impl eframe::App for App {
                 self.update_started = false;
                 self.update_done = false;
                 self.update_error = None;
+            }
+        }
+        if let Ok(mut g) = self.update_error_shared.lock() {
+            if let Some(e) = g.take() {
+                self.update_error = Some(e);
+                self.update_started = false;
             }
         }
         if self.update_started && !self.update_done {
