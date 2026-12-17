@@ -887,6 +887,7 @@ impl App {
         let header_h = 56.0;
         let enter = cx_ease(self.page_enter.clamp(0.0, 1.0));
         let header_shift = (1.0 - enter) * 10.0;
+        let header_shift_x = (1.0 - enter) * 10.0 * self.page_dir;
         let (eyebrow, title) = match self.page {
             Page::Instances => ("LIBRARY", "Versions"),
             Page::Settings => ("PREFERENCES", "Settings"),
@@ -905,7 +906,7 @@ impl App {
         };
         paint_display_text(
             &painter,
-            area.left() + 1.0,
+            area.left() + 1.0 + header_shift_x,
             area.top() + 1.0 + header_shift,
             eyebrow,
             display_font(8.5),
@@ -914,7 +915,7 @@ impl App {
         );
         cx_outline(
             &painter,
-            egui::pos2(area.left(), area.top() + 15.0 + header_shift),
+            egui::pos2(area.left() + header_shift_x, area.top() + 15.0 + header_shift),
             Align2::LEFT_TOP,
             title,
             display_font(24.0),
@@ -1064,7 +1065,10 @@ impl App {
             egui::pos2(area.left(), area.top() + header_h + 8.0),
             area.right_bottom(),
         );
-        let animated = content.translate(Vec2::new(0.0, (1.0 - enter) * 16.0));
+        let animated = content.translate(Vec2::new(
+            (1.0 - enter) * 22.0 * self.page_dir,
+            (1.0 - enter) * 12.0,
+        ));
         ui.scope_builder(egui::UiBuilder::new().max_rect(animated), |ui| {
             ui.set_clip_rect(content);
             ui.set_width(animated.width());

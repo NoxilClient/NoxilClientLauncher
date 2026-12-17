@@ -3091,9 +3091,12 @@ impl Background {
             return;
         }
         self.elapsed += dt;
-        let delay = self.delays.get(self.current).copied().unwrap_or(0.1);
-        if self.elapsed >= delay {
-            self.elapsed = 0.0;
+        loop {
+            let delay = self.delays.get(self.current).copied().unwrap_or(0.1).max(0.01);
+            if self.elapsed < delay {
+                break;
+            }
+            self.elapsed -= delay;
             self.current = (self.current + 1) % self.frames.len();
         }
     }
@@ -3445,6 +3448,8 @@ struct App {
     page_fade: f32,
     /// 0 -> 1 entrance progress for the current page (staggered reveals).
     page_enter: f32,
+    /// Direction of the last page change, for a smooth side slide.
+    page_dir: f32,
     /// Sliding position of the active pill in the navigation bar.
     nav_slide: f32,
     /// Real brand icons shown in the Supported Versions footer.
@@ -3934,6 +3939,7 @@ impl App {
             supported_tab: 0,
             page_fade: 0.0,
             page_enter: 0.0,
+            page_dir: 1.0,
             nav_slide: 0.0,
             brand_icons,
             mods_view: ModsView::Search,
@@ -4656,6 +4662,23 @@ impl App {
     }
     fn go(&mut self, page: Page) {
         if self.page != page {
+            let order = |p: Page| match p {
+                Page::Home => 0,
+                Page::Instances => 1,
+                Page::Mods => 2,
+                Page::Market => 3,
+                Page::Looks => 4,
+                Page::Server => 5,
+                Page::Stats => 6,
+                Page::News => 7,
+                Page::Downloads => 8,
+                Page::Console => 9,
+                Page::Guard => 10,
+                Page::CrashFixes => 11,
+                Page::Settings => 12,
+                Page::Friends => 13,
+            };
+            self.page_dir = if order(page) >= order(self.page) { 1.0 } else { -1.0 };
             self.page = page;
             self.page_fade = 1.0;
             self.page_enter = 0.0;
@@ -24324,10 +24347,17 @@ Report: {}",
             .map(|toast| (toast.text.clone(), toast.level, now - toast.born))
             .collect();
         for (index, (text, level, age)) in toasts.iter().enumerate() {
-            let fade = (1.0 - ((age - 4.0) / 1.0).max(0.0)).clamp(0.0, 1.0);
+            let fade_in = ease((age / 0.24).clamp(0.0, 1.0));
+            let fade_out = 1.0 - ease(((age - 4.1) / 0.9).clamp(0.0, 1.0));
+            let fade = (fade_in * fade_out).clamp(0.0, 1.0);
+            let slide_x = (1.0 - fade_in) * 18.0;
+            let slide_y = (1.0 - fade_in) * -8.0;
             egui::Area::new(egui::Id::new(("toast", index)))
                 .order(egui::Order::Foreground)
-                .anchor(Align2::RIGHT_TOP, [-24.0, 84.0 + index as f32 * 44.0])
+                .anchor(
+                    Align2::RIGHT_TOP,
+                    [-24.0 + slide_x, 84.0 + index as f32 * 44.0 + slide_y],
+                )
                 .show(ctx, |ui| {
                     egui::Frame::none()
                         .fill(alpha(theme_card(), (240.0 * fade) as u8))
@@ -24467,11 +24497,11 @@ impl eframe::App for App {
             let moved = self
                 .cursor_trail
                 .last()
-                .map(|(last, _)| last.distance(pos) > 1.4)
+                .map(|(last, _)| last.distance(pos) > 0.8)
                 .unwrap_or(true);
             if moved {
                 self.cursor_trail.push((pos, self.time));
-                if self.cursor_trail.len() > 34 {
+                if self.cursor_trail.len() > 48 {
                     self.cursor_trail.remove(0);
                 }
             }
@@ -24500,9 +24530,9 @@ impl eframe::App for App {
             Page::Friends => 7.0,
             _ => self.nav_slide,
         };
-        let slide_dt = (dt * 13.0).min(1.0);
+        let slide_dt = 1.0 - (-dt * 14.0).exp();
         self.nav_slide += (nav_target - self.nav_slide) * slide_dt;
-        if (nav_target - self.nav_slide).abs() < 0.002 {
+        if (nav_target - self.nav_slide).abs() < 0.0005 {
             self.nav_slide = nav_target;
         }
         let veil_target = if self.launching.load(Ordering::Relaxed)
@@ -24671,20 +24701,11 @@ impl eframe::App for App {
         }
         let rocket_flying =
             self.launch_started_at >= 0.0 && (self.time - self.launch_started_at) < 1.4;
-        let pointer_active = ctx.input(|input| input.pointer.hover_pos().is_some());
-        let living_page = matches!(
-            self.page,
-            Page::Home | Page::Instances | Page::Friends | Page::Mods | Page::Settings
-        );
-        ctx.request_repaint_after(Duration::from_millis(
-            if busy || rocket_flying || self.page == Page::Home || !self.cursor_trail.is_empty() {
-                16
-            } else if pointer_active || living_page {
-                33
-            } else {
-                120
-            },
-        ));
+        let focused = ctx.input(|input| input.viewport().focused.unwrap_or(true));
+        let _ = (busy, rocket_flying);
+        // Smooth 60 fps pacing on every page while the window is focused;
+        // slow down only when the launcher is in the background.
+        ctx.request_repaint_after(Duration::from_millis(if focused { 16 } else { 250 }));
 
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(Color32::TRANSPARENT))
