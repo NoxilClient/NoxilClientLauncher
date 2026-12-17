@@ -3530,6 +3530,7 @@ struct App {
     update_version: Option<String>,
     update_url: Option<String>,
     update_asset: Option<String>,
+    update_check_at: f32,
     update_progress: std::sync::Arc<std::sync::Mutex<f32>>,
     update_error_shared: std::sync::Arc<std::sync::Mutex<Option<String>>>,
     update_started: bool,
@@ -4018,6 +4019,7 @@ impl App {
             update_version: None,
             update_url: None,
             update_asset: None,
+            update_check_at: 300.0,
             update_progress: std::sync::Arc::new(std::sync::Mutex::new(0.0)),
             update_error_shared: std::sync::Arc::new(std::sync::Mutex::new(None)),
             update_started: false,
@@ -24403,6 +24405,12 @@ impl eframe::App for App {
             if p >= 0.999 {
                 self.update_done = true;
             }
+        }
+        // Re-check periodically so a release published while the launcher is
+        // open is noticed without a restart.
+        if !self.update_available && !self.update_started && self.time > self.update_check_at {
+            updater::start_check();
+            self.update_check_at = self.time + 300.0;
         }
         // The frame has no system decoration, so the window edges resize the
         // window themselves.

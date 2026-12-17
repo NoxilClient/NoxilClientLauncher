@@ -38,27 +38,30 @@ pub fn latest_release() -> Option<UpdateInfo> {
     if repo.contains("yourname") {
         return None;
     }
-    let url = format!("https://api.github.com/repos/{}/releases/latest", repo);
-    let resp = ureq::get(&url)
-        .set("User-Agent", "noxil-launcher")
-        .set("Accept", "application/vnd.github+json")
-        .call()
-        .ok()?;
-    let json: serde_json::Value = resp.into_json().ok()?;
-    let version = json.get("tag_name")?.as_str()?.trim_start_matches('v').to_string();
-    let assets = json.get("assets")?.as_array()?;
+    // Use the public Atom feed instead of the GitHub REST API, so normal
+    // update checks never hit the unauthenticated API rate limit.
+    let feed_url = format!("https://github.com/{}/releases.atom", repo);
+    let agent = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(15))
+        .user_agent("noxil-launcher")
+        .build();
+    let resp = agent.get(&feed_url).call().ok()?;
+    let body = resp.into_string().ok()?;
+    let entry_start = body.find("<entry>")?;
+    let entry = &body[entry_start..];
+    let entry = &entry[..entry.find("</entry>").unwrap_or(entry.len())];
+    let title_start = entry.find("<title>")? + "<title>".len();
+    let title_end = entry[title_start..].find("</title>")? + title_start;
+    let tag = entry[title_start..title_end].trim();
+    if tag.is_empty() {
+        return None;
+    }
+    let version = tag.trim_start_matches('v').to_string();
     let wanted = asset_name();
-    let asset_url = assets
-        .iter()
-        .filter_map(|a| {
-            let name = a.get("name")?.as_str()?;
-            if name.eq_ignore_ascii_case(wanted) {
-                a.get("browser_download_url")?.as_str().map(|s| s.to_string())
-            } else {
-                None
-            }
-        })
-        .next()?;
+    let asset_url = format!(
+        "https://github.com/{}/releases/download/{}/{}",
+        repo, tag, wanted
+    );
     Some(UpdateInfo {
         version,
         asset_url,
