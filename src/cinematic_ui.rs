@@ -27,7 +27,7 @@ fn cx_mix(a: Color32, b: Color32, t: f32) -> Color32 {
 
 fn cx_ease(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
-    1.0 - (1.0 - t).powi(3)
+    t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
 }
 
 /// White bold text with the crisp dark outline from the reference labels.
@@ -619,7 +619,7 @@ fn cx_segment_row(
     for (i, _) in labels.iter().enumerate() {
         let t = ui
             .ctx()
-            .animate_bool_with_time(egui::Id::new((id, "sel", i)), i == selected, 0.18);
+            .animate_bool_with_time(egui::Id::new((id, "sel", i)), i == selected, 0.22);
         slide += t * i as f32;
     }
     let slider = Rect::from_min_size(
@@ -644,7 +644,7 @@ fn cx_segment_row(
         }
         let lit = ui
             .ctx()
-            .animate_bool_with_time(egui::Id::new((id, "lit", i)), i == selected, 0.15);
+            .animate_bool_with_time(egui::Id::new((id, "lit", i)), i == selected, 0.20);
         if lit < 0.99 && hit.hovered() {
             painter.rect_filled(
                 cell,
@@ -689,8 +689,8 @@ impl App {
             for pair in trail.windows(2) {
                 let (a, ta) = pair[0];
                 let (b, tb) = pair[1];
-                let age = ((self.time - tb) / 0.5).clamp(0.0, 1.0);
-                let life = ((self.time - ta) / 0.5).clamp(0.0, 1.0);
+                let age = ((self.time - tb) / 0.6).clamp(0.0, 1.0);
+                let life = ((self.time - ta) / 0.6).clamp(0.0, 1.0);
                 let k = (1.0 - age) * (1.0 - life).max(0.2);
                 if k <= 0.01 {
                     continue;
@@ -705,7 +705,7 @@ impl App {
             }
             let len = trail.len();
             for (i, (point, stamp)) in trail.iter().enumerate() {
-                let age = ((self.time - *stamp) / 0.5).clamp(0.0, 1.0);
+                let age = ((self.time - *stamp) / 0.6).clamp(0.0, 1.0);
                 let k = (1.0 - age).powf(1.5) * (i as f32 + 1.0) / len as f32;
                 if k <= 0.02 {
                     continue;
@@ -939,7 +939,7 @@ impl App {
                 }
                 let hover = ui
                     .ctx()
-                    .animate_bool_with_time(egui::Id::new("cine-friends-status-h"), hit.hovered(), 0.15);
+                    .animate_bool_with_time(egui::Id::new("cine-friends-status-h"), hit.hovered(), 0.20);
                 painter.rect_filled(
                     pill,
                     Rounding::same(14.0),
@@ -991,7 +991,7 @@ impl App {
             let chip_hover = ui.ctx().animate_bool_with_time(
                 egui::Id::new("cinematic-page-instance-hover"),
                 chip_hit.hovered(),
-                0.15,
+                0.20,
             );
             if chip_hover > 0.01 {
                 painter.rect_filled(
@@ -1250,7 +1250,7 @@ impl App {
         let nav_vis = ui.ctx().animate_bool_with_time(
             egui::Id::new("cinematic-nav-vis"),
             active_slot.is_some(),
-            0.18,
+            0.22,
         );
         if nav_vis > 0.01 {
             let slide = Rect::from_min_size(
@@ -1304,7 +1304,7 @@ impl App {
             let hover = ui.ctx().animate_bool_with_time(
                 egui::Id::new(("cinematic-nav-hover", *label)),
                 response.hovered() && !active,
-                0.15,
+                0.20,
             );
             if hover > 0.01 {
                 painter.rect_filled(
@@ -1316,7 +1316,7 @@ impl App {
             let lit = ui.ctx().animate_bool_with_time(
                 egui::Id::new(("cinematic-nav-lit", *label)),
                 active,
-                0.15,
+                0.20,
             );
             let ink = cx_mix(cx_mix(MUTED, Color32::WHITE, hover * 0.9), Color32::WHITE, lit);
             let font = display_font(10.6);
@@ -1368,7 +1368,7 @@ impl App {
             let hover_t = ui.ctx().animate_bool_with_time(
                 egui::Id::new(("cinematic-window-hover", kind)),
                 hit.hovered(),
-                0.15,
+                0.20,
             );
             if hover_t > 0.01 {
                 let fill = if kind == 2 {
@@ -1468,8 +1468,8 @@ impl App {
         let gap = 10.0;
         let enter_t = self.page_enter;
         let enter = move |delay: f32| -> f32 {
-            let t = ((enter_t - delay) / 0.55).clamp(0.0, 1.0);
-            1.0 - (1.0 - t).powi(3)
+            let t = ((enter_t - delay) / 0.62).clamp(0.0, 1.0);
+            t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
         };
 
         // Slow violet dust drifting through the courtyard light.
@@ -1611,7 +1611,7 @@ impl App {
         let hovered = ui.ctx().animate_bool_with_time(
             egui::Id::new("cinematic-launch-hover"),
             launch_hit.hovered(),
-            0.15,
+            0.20,
         );
         let pressed = launch_hit.is_pointer_button_down_on();
         let (from, to) = if running {
@@ -1724,7 +1724,7 @@ impl App {
         let version_hover = ui.ctx().animate_bool_with_time(
             egui::Id::new("cinematic-version-hover"),
             version_hit.hovered(),
-            0.15,
+            0.20,
         );
         if version_hover > 0.01 {
             painter.rect_filled(
@@ -1792,7 +1792,7 @@ impl App {
         let beta_hover = ui.ctx().animate_bool_with_time(
             egui::Id::new("cinematic-beta-hover"),
             beta_hit.hovered(),
-            0.15,
+            0.20,
         );
         self.frost_glass(
             &painter,
@@ -1813,7 +1813,7 @@ impl App {
         let toggle_t = ui.ctx().animate_bool_with_time(
             egui::Id::new("cinematic-beta-toggle"),
             self.config.beta_channel,
-            0.18,
+            0.22,
         );
         let track = Rect::from_center_size(
             egui::pos2(beta.right() - 27.0, beta.center().y),
@@ -1873,7 +1873,7 @@ impl App {
         let slide_t = ui.ctx().animate_bool_with_time(
             egui::Id::new("cinematic-profile-slide"),
             !standard,
-            0.18,
+            0.22,
         );
         let slider = Rect::from_min_size(
             egui::pos2(inner.left() + slide_t * half, inner.top()),
@@ -1922,7 +1922,7 @@ impl App {
             let lit = ui.ctx().animate_bool_with_time(
                 egui::Id::new(("cinematic-profile-lit", index)),
                 active,
-                0.15,
+                0.20,
             );
             if lit < 0.99 && hit.hovered() {
                 painter.rect_filled(
@@ -2145,7 +2145,7 @@ impl App {
                 let hover = ui.ctx().animate_bool_with_time(
                     egui::Id::new(("supported-brand-hover", index)),
                     hit.hovered(),
-                    0.15,
+                    0.20,
                 );
                 if hover > 0.01 {
                     radial_glow(&painter, rect.center(), 20.0, V_MAIN, (60.0 * hover) as u8);
@@ -2379,7 +2379,7 @@ impl App {
                 let bh = ui.ctx().animate_bool_with_time(
                     egui::Id::new("cine-create-hover"),
                     bhit.hovered(),
-                    0.15,
+                    0.20,
                 );
                 if bh > 0.01 {
                     for (grow, op) in [(5.0, 16.0), (1.5, 26.0)] {
@@ -2455,7 +2455,7 @@ impl App {
                         let hover = ctx.animate_bool_with_time(
                             egui::Id::new(("cine-inst-hover", index)),
                             response.hovered() || selected,
-                            0.15,
+                            0.20,
                         );
                         if response.hovered() {
                             ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -2574,7 +2574,7 @@ impl App {
                         let hover = ctx.animate_bool_with_time(
                             egui::Id::new(("cine-ver-hover", *version)),
                             response.hovered(),
-                            0.15,
+                            0.20,
                         );
                         if response.hovered() {
                             ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -2830,7 +2830,7 @@ impl App {
                                     let hover = ui.ctx().animate_bool_with_time(
                                         egui::Id::new(("cine-picker-row", index)),
                                         resp.hovered(),
-                                        0.15,
+                                        0.20,
                                     );
                                     if resp.hovered() {
                                         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -3022,7 +3022,7 @@ impl App {
             let hov = ui.ctx().animate_bool_with_time(
                 egui::Id::new("cine-friends-signin-h"),
                 hit.hovered(),
-                0.15,
+                0.20,
             );
             rounded_gradient(
                 &p,
@@ -3193,7 +3193,7 @@ impl App {
                             let hover = ui.ctx().animate_bool_with_time(
                                 egui::Id::new(("cine-friend-hover", friend.uuid.clone())),
                                 resp.hovered() || selected,
-                                0.15,
+                                0.20,
                             );
                             let rp = ui.painter().with_clip_rect(ui.clip_rect());
                             rp.rect_filled(
@@ -3352,7 +3352,7 @@ impl App {
         let nh = ui.ctx().animate_bool_with_time(
             egui::Id::new("cine-group-new-h"),
             new_hit.hovered(),
-            0.15,
+            0.20,
         );
         p.rect_filled(
             new_btn,
@@ -3453,7 +3453,7 @@ impl App {
             let rh = ui.ctx().animate_bool_with_time(
                 egui::Id::new("cine-chat-refresh-h"),
                 rhit.hovered(),
-                0.15,
+                0.20,
             );
             p.rect_filled(
                 refresh_rect,
@@ -3636,7 +3636,7 @@ impl App {
                 .inner;
             let sh = ui
                 .ctx()
-                .animate_bool_with_time(egui::Id::new("cine-chat-send-h"), false, 0.15);
+                .animate_bool_with_time(egui::Id::new("cine-chat-send-h"), false, 0.20);
             let sh = sh;
             let send_hit = ui.interact(send_rect, egui::Id::new("cine-chat-send"), Sense::click());
             if send_hit.hovered() {
@@ -3645,7 +3645,7 @@ impl App {
             let shov = ui.ctx().animate_bool_with_time(
                 egui::Id::new("cine-chat-send-h"),
                 send_hit.hovered(),
-                0.15,
+                0.20,
             );
             rounded_gradient(
                 &p,
@@ -3761,7 +3761,7 @@ impl App {
             let fh = ui.ctx().animate_bool_with_time(
                 egui::Id::new("cine-friends-find-h"),
                 fhit.hovered(),
-                0.15,
+                0.20,
             );
             p.rect_filled(
                 find,
@@ -3863,7 +3863,7 @@ impl App {
         let lib_hover = ui.ctx().animate_bool_with_time(
             egui::Id::new("mods-library-hover"),
             lib_hit.hovered() || lib_active,
-            0.15,
+            0.20,
         );
         p.rect_filled(
             lib_rect,
@@ -3918,7 +3918,7 @@ impl App {
             let hov = ui.ctx().animate_bool_with_time(
                 egui::Id::new(("mods-chip-h", label)),
                 hit.hovered(),
-                0.15,
+                0.20,
             );
             p.rect_filled(
                 rect,
@@ -4154,7 +4154,7 @@ impl App {
                         let hover_t = ctx.animate_bool_with_time(
                             egui::Id::new(("cine-mod-hover", hit.id.clone())),
                             response.hovered(),
-                            0.15,
+                            0.20,
                         );
                         let p = ui.painter().with_clip_rect(ui.clip_rect());
                         let r = rect.translate(Vec2::new(0.0, -3.0 * hover_t));
@@ -4307,7 +4307,7 @@ impl App {
                         let b_hover = ctx.animate_bool_with_time(
                             egui::Id::new(("cine-mod-install-h", hit.id.clone())),
                             button.hovered(),
-                            0.15,
+                            0.20,
                         );
                         if installed {
                             p.rect_filled(
