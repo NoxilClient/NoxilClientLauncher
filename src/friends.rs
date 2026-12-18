@@ -393,15 +393,6 @@ pub fn run_socket(
                     let _ = tx.send(FriendsEvent::Error(format!("Socket.IO: {}", error)));
                 }
                 attempt += 1;
-                if tx
-                    .send(FriendsEvent::Info(format!(
-                        "Reconnecting to the friends server in {}s",
-                        delay
-                    )))
-                    .is_err()
-                {
-                    return;
-                }
                 std::thread::sleep(std::time::Duration::from_secs(delay));
                 delay = (delay * 2).min(30);
             }
