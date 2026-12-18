@@ -15241,138 +15241,134 @@ impl App {
             return;
         }
         let rect = ctx.screen_rect();
-        let painter = ctx.layer_painter(egui::LayerId::new(
-            egui::Order::Foreground,
-            egui::Id::new("update-veil"),
-        ));
-        // Black background.
-        painter.rect_filled(rect, Rounding::ZERO, Color32::from_rgb(0, 0, 0));
-
-        // Floating purple particles.
-        let t = self.time;
-        for i in 0..40usize {
-            let seed = i as f32 * 1.37 + t * 0.4;
-            let x = (seed.sin() * 0.5 + 0.5) * rect.width();
-            let y = (seed.cos() * 0.5 + 0.5) * rect.height();
-            let r = 1.5 + (seed * 2.0).sin().abs() * 2.0;
-            let alpha = (80.0 + 60.0 * (seed * 1.7).sin()) as u8;
-            painter.circle_filled(
-                egui::pos2(x, y),
-                r,
-                Color32::from_rgba_unmultiplied(170, 90, 255, alpha),
-            );
-        }
-
         let center = rect.center();
-        // Big "NOXILCLIENT" text with gradient (white/pink -> purple).
-        let title = "NOXILCLIENT";
-        let font = FontId::proportional(64.0);
-        let galley = ctx.fonts(|f| f.layout_no_wrap(title.to_string(), font.clone(), Color32::WHITE));
-        let text_size = galley.size();
-        let text_pos = center - Vec2::new(text_size.x * 0.5, text_size.y * 0.5 + 20.0);
-        // Draw in two halves for the gradient feel.
-        painter.text(
-            text_pos,
-            Align2::LEFT_TOP,
-            title,
-            FontId::proportional(64.0),
-            Color32::from_rgb(235, 220, 255),
-        );
-        // Purple glow underline (progress bar track).
-        let bar_w = 260.0;
-        let bar_h = 4.0;
-        let bar_rect = Rect::from_center_size(
-            center + Vec2::new(0.0, 60.0),
-            Vec2::new(bar_w, bar_h),
-        );
-        painter.rect_filled(bar_rect, Rounding::same(2.0), Color32::from_rgb(40, 20, 70));
-
+        let t = self.time;
         // Progress, eased toward the real value so the bar glides smoothly.
         let prog = *self.update_progress.lock().unwrap_or_else(|e| e.into_inner());
         let dt = ctx.input(|i| i.stable_dt).clamp(0.001, 0.05);
         let blend = 1.0 - (-dt * 7.0).exp();
         self.update_shown += (prog.clamp(0.0, 1.0) - self.update_shown) * blend;
         let shown = self.update_shown.clamp(0.0, 1.0);
-        let filled = Rect::from_min_size(
-            bar_rect.min,
-            Vec2::new(bar_w * shown, bar_h),
-        );
-        if shown > 0.002 {
-            radial_glow(
-                &painter,
-                egui::pos2(bar_rect.left() + bar_w * shown, bar_rect.center().y),
-                16.0,
-                Color32::from_rgb(170, 90, 255),
-                70,
-            );
-        }
-        painter.rect_filled(filled, Rounding::same(2.0), Color32::from_rgb(170, 90, 255));
-
-        // Version info.
-        if let Some(v) = &self.update_version {
-            painter.text(
-                center + Vec2::new(0.0, -60.0),
-                Align2::CENTER_CENTER,
-                format!("Update available: {}", v),
-                FontId::proportional(14.0),
-                Color32::from_rgb(200, 180, 240),
-            );
-        }
-        if let Some(e) = &self.update_error {
-            painter.text(
-                center + Vec2::new(0.0, 90.0),
-                Align2::CENTER_CENTER,
-                e.clone(),
-                FontId::proportional(12.0),
-                Color32::from_rgb(255, 120, 120),
-            );
-        }
-
-        // Absorb clicks on the background, below the buttons.
-        egui::Area::new(egui::Id::new("update-veil-input"))
+        // One full-window Area holds both the artwork and the buttons, so the
+        // buttons are painted above the background and can be clicked.
+        egui::Area::new(egui::Id::new("update-veil"))
             .order(egui::Order::Foreground)
             .fixed_pos(rect.min)
             .show(ctx, |ui| {
-                ui.allocate_exact_size(rect.size(), Sense::click());
-            });
+                ui.allocate_exact_size(rect.size(), Sense::hover());
+                let painter = ui.painter();
+                // Black background.
+                painter.rect_filled(rect, Rounding::ZERO, Color32::from_rgb(0, 0, 0));
 
-        // Button: Update / Later. Use an egui Area with buttons.
-        let btn_area = Rect::from_center_size(center + Vec2::new(0.0, 110.0), Vec2::new(220.0, 60.0));
-        egui::Area::new(egui::Id::new("update-btns"))
-            .order(egui::Order::Foreground)
-            .fixed_pos(btn_area.min)
-            .show(ctx, |ui| {
-                ui.vertical_centered(|ui| {
-                    if self.update_done {
-                        ui.label(RichText::new("Installer launched. Closing...").color(Color32::WHITE));
-                    } else if self.update_started {
-                        ui.label(RichText::new("Downloading...").color(Color32::WHITE));
-                    } else {
-                        if ui.button(RichText::new("Update").size(16.0).color(Color32::WHITE)).clicked() {
-                            if let (Some(url), Some(asset)) = (self.update_url.clone(), self.update_asset.clone()) {
-                                self.update_started = true;
-                                self.update_error = None;
-                                let progress = self.update_progress.clone();
-                                let error_shared = self.update_error_shared.clone();
-                                std::thread::spawn(move || {
-                                    if let Err(e) = updater::download_and_apply(&url, &asset, progress.clone()) {
-                                        if let Ok(mut g) = error_shared.lock() {
-                                            *g = Some(e);
+                // Floating purple particles.
+                for i in 0..40usize {
+                    let seed = i as f32 * 1.37 + t * 0.4;
+                    let x = (seed.sin() * 0.5 + 0.5) * rect.width();
+                    let y = (seed.cos() * 0.5 + 0.5) * rect.height();
+                    let r = 1.5 + (seed * 2.0).sin().abs() * 2.0;
+                    let alpha = (80.0 + 60.0 * (seed * 1.7).sin()) as u8;
+                    painter.circle_filled(
+                        egui::pos2(x, y),
+                        r,
+                        Color32::from_rgba_unmultiplied(170, 90, 255, alpha),
+                    );
+                }
+
+                // Big "NOXILCLIENT" text.
+                let title = "NOXILCLIENT";
+                let font = FontId::proportional(64.0);
+                let galley = ctx.fonts(|f| {
+                    f.layout_no_wrap(title.to_string(), font.clone(), Color32::WHITE)
+                });
+                let text_size = galley.size();
+                let text_pos = center - Vec2::new(text_size.x * 0.5, text_size.y * 0.5 + 20.0);
+                painter.text(
+                    text_pos,
+                    Align2::LEFT_TOP,
+                    title,
+                    FontId::proportional(64.0),
+                    Color32::from_rgb(235, 220, 255),
+                );
+                // Purple glow underline (progress bar track).
+                let bar_w = 260.0;
+                let bar_h = 4.0;
+                let bar_rect = Rect::from_center_size(
+                    center + Vec2::new(0.0, 60.0),
+                    Vec2::new(bar_w, bar_h),
+                );
+                painter.rect_filled(bar_rect, Rounding::same(2.0), Color32::from_rgb(40, 20, 70));
+                let filled = Rect::from_min_size(
+                    bar_rect.min,
+                    Vec2::new(bar_w * shown, bar_h),
+                );
+                if shown > 0.002 {
+                    radial_glow(
+                        &painter,
+                        egui::pos2(bar_rect.left() + bar_w * shown, bar_rect.center().y),
+                        16.0,
+                        Color32::from_rgb(170, 90, 255),
+                        70,
+                    );
+                }
+                painter.rect_filled(filled, Rounding::same(2.0), Color32::from_rgb(170, 90, 255));
+
+                // Version info.
+                if let Some(v) = &self.update_version {
+                    painter.text(
+                        center + Vec2::new(0.0, -60.0),
+                        Align2::CENTER_CENTER,
+                        format!("Update available: {}", v),
+                        FontId::proportional(14.0),
+                        Color32::from_rgb(200, 180, 240),
+                    );
+                }
+                if let Some(e) = &self.update_error {
+                    painter.text(
+                        center + Vec2::new(0.0, 90.0),
+                        Align2::CENTER_CENTER,
+                        e.clone(),
+                        FontId::proportional(12.0),
+                        Color32::from_rgb(255, 120, 120),
+                    );
+                }
+
+                // Buttons, painted inside the same layer on top of everything.
+                let btn_area = Rect::from_center_size(
+                    center + Vec2::new(0.0, 130.0),
+                    Vec2::new(240.0, 80.0),
+                );
+                ui.allocate_ui_at_rect(btn_area, |ui| {
+                    ui.vertical_centered(|ui| {
+                        if self.update_done {
+                            ui.label(RichText::new("Installer launched. Closing...").color(Color32::WHITE));
+                        } else if self.update_started {
+                            ui.label(RichText::new("Downloading...").color(Color32::WHITE));
+                        } else {
+                            if ui.button(RichText::new("Update").size(16.0).color(Color32::WHITE)).clicked() {
+                                if let (Some(url), Some(asset)) = (self.update_url.clone(), self.update_asset.clone()) {
+                                    self.update_started = true;
+                                    self.update_error = None;
+                                    let progress = self.update_progress.clone();
+                                    let error_shared = self.update_error_shared.clone();
+                                    std::thread::spawn(move || {
+                                        if let Err(e) = updater::download_and_apply(&url, &asset, progress.clone()) {
+                                            if let Ok(mut g) = error_shared.lock() {
+                                                *g = Some(e);
+                                            }
                                         }
-                                    }
-                                });
+                                    });
+                                }
+                            }
+                            if ui.button(RichText::new("Later").size(13.0).color(Color32::from_rgb(180, 180, 180))).clicked() {
+                                self.update_available = false;
+                                self.update_url = None;
+                                self.update_asset = None;
+                                self.update_version = None;
                             }
                         }
-                        if ui.button(RichText::new("Later").size(13.0).color(Color32::from_rgb(180, 180, 180))).clicked() {
-                            self.update_available = false;
-                            self.update_url = None;
-                            self.update_asset = None;
-                            self.update_version = None;
-                        }
-                    }
+                    });
                 });
             });
-
     }
     /// Full-body character for the home stage: it breathes, looks around,
     /// blinks and waves at you now and then.
