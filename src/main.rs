@@ -989,6 +989,13 @@ fn ease(t: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// Quintic smootherstep: zero velocity and acceleration at both ends, so
+/// hover and selection fades start and stop without a visible snap.
+fn smooth_ease(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+}
+
 /// Put a value into a translated template that contains `{}`.
 fn fill(template: &str, value: impl std::fmt::Display) -> String {
     template.replacen("{}", &value.to_string(), 1)
@@ -3452,6 +3459,8 @@ struct App {
     page_dir: f32,
     /// Sliding position of the active pill in the navigation bar.
     nav_slide: f32,
+    /// Velocity of the navigation pill spring.
+    nav_slide_vel: f32,
     /// Real brand icons shown in the Supported Versions footer.
     brand_icons: Vec<(egui::TextureHandle, &'static str)>,
     mods_view: ModsView,
@@ -3493,6 +3502,8 @@ struct App {
     fast_busy: bool,
     /// Fade of the launch overlay, 0..1.
     launch_veil: f32,
+    /// Velocity of the launch veil spring.
+    launch_veil_vel: f32,
     /// Launcher time when the current launch started.
     launch_started_at: f32,
     /// Screen position of the launch button's rocket, so the take-off
@@ -3512,6 +3523,8 @@ struct App {
     friends_query: String,
     /// Recent pointer positions (position, launcher time) for the cursor trail.
     cursor_trail: Vec<(egui::Pos2, f32)>,
+    /// Smoothed pointer position for the cursor spotlight and trail.
+    cursor_spot: Option<egui::Pos2>,
     market: market::MarketApp,
     /// Interface language, saved in the config so it survives a restart.
     lang: i18n::Lang,
@@ -3944,6 +3957,7 @@ impl App {
             page_enter: 0.0,
             page_dir: 1.0,
             nav_slide: 0.0,
+            nav_slide_vel: 0.0,
             brand_icons,
             mods_view: ModsView::Search,
             installed_mods: Vec::new(),
@@ -3980,6 +3994,7 @@ impl App {
             console_seen: 0,
             fast_busy: false,
             launch_veil: 0.0,
+            launch_veil_vel: 0.0,
             launch_started_at: -1.0,
             rocket_origin: None,
             friends: friends_state,
@@ -3993,6 +4008,7 @@ impl App {
             friends_refresh_at: 0.0,
             friends_query: String::new(),
             cursor_trail: Vec::new(),
+            cursor_spot: None,
             market: market::MarketApp::new(),
             lang,
             lang_open: false,
@@ -6478,7 +6494,7 @@ impl App {
         let response = ui.interact(hit, id, Sense::click()).on_hover_text(tooltip);
         let hover = ui
             .ctx()
-            .animate_bool_with_time(id.with("hover"), response.hovered(), 0.20);
+            .animate_bool_with_time_and_easing(id.with("hover"), response.hovered(), 0.20, smooth_ease);
         if active {
             painter.rect_filled(hit, Rounding::same(6.0), alpha(theme_violet(), 38));
             painter.rect_filled(
@@ -9131,11 +9147,11 @@ impl App {
             if chip_hit.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
-            let chip_hover = ui.ctx().animate_bool_with_time(
+            let chip_hover = ui.ctx().animate_bool_with_time_and_easing(
                 egui::Id::new("cinematic-page-instance-hover"),
                 chip_hit.hovered(),
                 0.20,
-            );
+             smooth_ease);
             painter.rect_filled(
                 chip,
                 Rounding::same(10.0),
@@ -9284,11 +9300,11 @@ impl App {
         );
         let cells_x = pill.left() + 6.0;
         let active_slot = items.iter().position(|(page, _)| self.page == *page);
-        let nav_vis = ui.ctx().animate_bool_with_time(
+        let nav_vis = ui.ctx().animate_bool_with_time_and_easing(
             egui::Id::new("cinematic-nav-vis"),
             active_slot.is_some(),
             0.22,
-        );
+         smooth_ease);
         if nav_vis > 0.01 {
             let slide = Rect::from_min_size(
                 egui::pos2(cells_x + self.nav_slide * cell_w + 4.0, pill.top() + 5.0),
@@ -9326,11 +9342,11 @@ impl App {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
             let active = self.page == *page;
-            let hover = ui.ctx().animate_bool_with_time(
+            let hover = ui.ctx().animate_bool_with_time_and_easing(
                 egui::Id::new(("cinematic-nav-hover", *label)),
                 response.hovered() && !active,
                 0.20,
-            );
+             smooth_ease);
             if hover > 0.01 {
                 painter.rect_filled(
                     cell.shrink2(Vec2::new(4.0, 0.0)),
@@ -9338,11 +9354,11 @@ impl App {
                     alpha(Color32::WHITE, (14.0 * hover) as u8),
                 );
             }
-            let lit = ui.ctx().animate_bool_with_time(
+            let lit = ui.ctx().animate_bool_with_time_and_easing(
                 egui::Id::new(("cinematic-nav-lit", *label)),
                 active,
                 0.20,
-            );
+             smooth_ease);
             painter.text(
                 cell.center(),
                 Align2::CENTER_CENTER,
@@ -9382,16 +9398,16 @@ impl App {
             self.page,
             Page::Home | Page::Instances | Page::Settings | Page::Friends
         );
-        let more_lit = ui.ctx().animate_bool_with_time(
+        let more_lit = ui.ctx().animate_bool_with_time_and_easing(
             egui::Id::new("cinematic-nav-more-lit"),
             secondary,
             0.20,
-        );
-        let more_hover = ui.ctx().animate_bool_with_time(
+         smooth_ease);
+        let more_hover = ui.ctx().animate_bool_with_time_and_easing(
             egui::Id::new("cinematic-nav-more-hover"),
             more_hit.hovered() && !secondary,
             0.20,
-        );
+         smooth_ease);
         if more_lit > 0.01 {
             rounded_gradient(
                 &painter,
@@ -9454,11 +9470,11 @@ impl App {
             if hit.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
-            let hover_t = ui.ctx().animate_bool_with_time(
+            let hover_t = ui.ctx().animate_bool_with_time_and_easing(
                 egui::Id::new(("cinematic-window-hover", kind)),
                 hit.hovered(),
                 0.20,
-            );
+             smooth_ease);
             if hover_t > 0.01 {
                 let fill = if kind == 2 {
                     Color32::from_rgba_unmultiplied(220, 38, 38, (220.0 * hover_t) as u8)
@@ -9716,11 +9732,11 @@ impl App {
         }
         let busy = self.launching.load(Ordering::Relaxed) || self.fast_busy;
         let running = self.game_alive();
-        let hovered = ui.ctx().animate_bool_with_time(
+        let hovered = ui.ctx().animate_bool_with_time_and_easing(
             egui::Id::new("cinematic-launch-hover"),
             launch_hit.hovered(),
             0.20,
-        );
+         smooth_ease);
         let pressed = launch_hit.is_pointer_button_down_on();
         let (from, to) = if running {
             (
@@ -9854,11 +9870,11 @@ impl App {
         if version_hit.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
-        let version_hover = ui.ctx().animate_bool_with_time(
+        let version_hover = ui.ctx().animate_bool_with_time_and_easing(
             egui::Id::new("cinematic-version-hover"),
             version_hit.hovered(),
             0.20,
-        );
+         smooth_ease);
         self.frost_glass(
             &painter,
             full,
@@ -9913,11 +9929,11 @@ impl App {
         if beta_hit.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
-        let beta_hover = ui.ctx().animate_bool_with_time(
+        let beta_hover = ui.ctx().animate_bool_with_time_and_easing(
             egui::Id::new("cinematic-beta-hover"),
             beta_hit.hovered(),
             0.20,
-        );
+         smooth_ease);
         self.frost_glass(
             &painter,
             full,
@@ -9934,11 +9950,11 @@ impl App {
             FontId::proportional(11.5),
             theme_text(),
         );
-        let toggle_t = ui.ctx().animate_bool_with_time(
+        let toggle_t = ui.ctx().animate_bool_with_time_and_easing(
             egui::Id::new("cinematic-beta-toggle"),
             self.config.beta_channel,
             0.22,
-        );
+         smooth_ease);
         let track = Rect::from_center_size(
             egui::pos2(beta.right() - 29.0, beta.center().y),
             Vec2::new(34.0, 18.0),
@@ -10002,11 +10018,11 @@ impl App {
         let standard = self.config.insta_launch;
         let inner = segmented.shrink(5.0);
         let half = inner.width() * 0.5;
-        let slide_t = ui.ctx().animate_bool_with_time(
+        let slide_t = ui.ctx().animate_bool_with_time_and_easing(
             egui::Id::new("cinematic-profile-slide"),
             !standard,
             0.22,
-        );
+         smooth_ease);
         let slider = Rect::from_min_size(
             egui::pos2(inner.left() + slide_t * half, inner.top()),
             Vec2::new(half, inner.height()),
@@ -10044,11 +10060,11 @@ impl App {
             if hit.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
-            let lit = ui.ctx().animate_bool_with_time(
+            let lit = ui.ctx().animate_bool_with_time_and_easing(
                 egui::Id::new(("cinematic-profile-lit", index)),
                 active,
                 0.20,
-            );
+             smooth_ease);
             if lit < 0.99 && hit.hovered() {
                 painter.rect_filled(
                     cell,
@@ -10175,11 +10191,11 @@ impl App {
         );
         let inner_track = track.shrink(4.0);
         let cell_w = inner_track.width() * 0.5;
-        let tab_slide = ui.ctx().animate_bool_with_time(
+        let tab_slide = ui.ctx().animate_bool_with_time_and_easing(
             egui::Id::new("supported-tab-slide"),
             self.supported_tab == 1,
             0.22,
-        );
+         smooth_ease);
         let tab_painter = ui.painter().with_clip_rect(track);
         let slider = Rect::from_min_size(
             egui::pos2(inner_track.left() + tab_slide * cell_w, inner_track.top()),
@@ -10213,11 +10229,11 @@ impl App {
             if hit.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
-            let lit = ui.ctx().animate_bool_with_time(
+            let lit = ui.ctx().animate_bool_with_time_and_easing(
                 egui::Id::new(("supported-tab-lit", index)),
                 self.supported_tab == index,
                 0.20,
-            );
+             smooth_ease);
             if lit < 0.99 && hit.hovered() {
                 painter.rect_filled(
                     cell,
@@ -10302,11 +10318,11 @@ impl App {
                     Sense::hover(),
                 )
                 .on_hover_text(*name);
-            let hover = ui.ctx().animate_bool_with_time(
+            let hover = ui.ctx().animate_bool_with_time_and_easing(
                 egui::Id::new(("supported-brand-hover", index)),
                 hit.hovered(),
                 0.20,
-            );
+             smooth_ease);
             if hover > 0.01 {
                 painter.rect_filled(
                     rect.expand(2.0),
@@ -11261,11 +11277,11 @@ impl App {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
             let active = self.page == *page;
-            let lit = ui.ctx().animate_bool_with_time(
+            let lit = ui.ctx().animate_bool_with_time_and_easing(
                 egui::Id::new(("ace-nav-lit", *label)),
                 active,
                 0.20,
-            );
+             smooth_ease);
             if lit > 0.01 {
                 painter.rect_filled(
                     cell,
@@ -11561,11 +11577,11 @@ impl App {
             Vec2::new(196.0, 34.0),
         );
         let response = ui.interact(chip, egui::Id::new("top-account"), Sense::click());
-        let chip_t = ui.ctx().animate_bool_with_time(
+        let chip_t = ui.ctx().animate_bool_with_time_and_easing(
             egui::Id::new("top-account-hover"),
             response.hovered(),
             0.22,
-        );
+         smooth_ease);
         painter.rect_filled(
             chip,
             Rounding::same(12.0),
@@ -11683,7 +11699,7 @@ impl App {
         let bell = ui.interact(bell_rect, egui::Id::new("top-bell"), Sense::click());
         let bell_t =
             ui.ctx()
-                .animate_bool_with_time(egui::Id::new("top-bell-hover"), bell.hovered(), 0.20);
+                .animate_bool_with_time_and_easing(egui::Id::new("top-bell-hover"), bell.hovered(), 0.20, smooth_ease);
         painter.rect_filled(
             bell_rect,
             Rounding::same(12.0),
@@ -11733,11 +11749,11 @@ impl App {
             Vec2::new(inst_w, 34.0),
         );
         let inst_response = ui.interact(inst_rect, egui::Id::new("top-instance"), Sense::click());
-        let inst_t = ui.ctx().animate_bool_with_time(
+        let inst_t = ui.ctx().animate_bool_with_time_and_easing(
             egui::Id::new("top-instance-hover"),
             inst_response.hovered(),
             0.22,
-        );
+         smooth_ease);
         painter.rect_filled(
             inst_rect,
             Rounding::same(12.0),
@@ -11794,11 +11810,11 @@ impl App {
         );
         if cmd_rect.left() > bar.left() + 320.0 {
             let cmd_response = ui.interact(cmd_rect, egui::Id::new("top-commands"), Sense::click());
-            let cmd_t = ui.ctx().animate_bool_with_time(
+            let cmd_t = ui.ctx().animate_bool_with_time_and_easing(
                 egui::Id::new("top-commands-hover"),
                 cmd_response.hovered() || self.commands_open,
                 0.20,
-            );
+             smooth_ease);
             painter.rect_filled(
                 cmd_rect,
                 Rounding::same(12.0),
@@ -11836,11 +11852,11 @@ impl App {
             Vec2::new(lang_w, 34.0),
         );
         let lang_response = ui.interact(lang_rect, egui::Id::new("lang-pill"), Sense::click());
-        let lang_t = ui.ctx().animate_bool_with_time(
+        let lang_t = ui.ctx().animate_bool_with_time_and_easing(
             egui::Id::new("lang-pill-hover"),
             lang_response.hovered() || self.lang_open,
             0.22,
-        );
+         smooth_ease);
         painter.rect_filled(
             lang_rect,
             Rounding::same(12.0),
@@ -11965,11 +11981,11 @@ impl App {
             (close_btn, "close", "Close"),
         ] {
             let response = ui.interact(button, egui::Id::new(("win", kind)), Sense::click());
-            let t = ui.ctx().animate_bool_with_time(
+            let t = ui.ctx().animate_bool_with_time_and_easing(
                 egui::Id::new(("win-hover", kind)),
                 response.hovered(),
                 0.20,
-            );
+             smooth_ease);
             if response.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
             }
@@ -12148,11 +12164,11 @@ impl App {
             Vec2::new(150.0, 38.0),
         );
         let play_response = ui.interact(play, egui::Id::new("home-dashboard-play"), Sense::click());
-        let play_hover = ui.ctx().animate_bool_with_time(
+        let play_hover = ui.ctx().animate_bool_with_time_and_easing(
             egui::Id::new("home-dashboard-play-hover"),
             play_response.hovered(),
             0.22,
-        );
+         smooth_ease);
         painter.rect_filled(
             play,
             Rounding::same(7.0),
@@ -13256,11 +13272,11 @@ impl App {
             Vec2::new(168.0, 44.0),
         );
         let launch_hit = ui.interact(launch, egui::Id::new("lc-launch"), Sense::click());
-        let launch_t = ui.ctx().animate_bool_with_time(
+        let launch_t = ui.ctx().animate_bool_with_time_and_easing(
             egui::Id::new("lc-launch-hover"),
             launch_hit.hovered(),
             0.20,
-        );
+         smooth_ease);
         if launch_hit.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
@@ -13720,11 +13736,11 @@ impl App {
             Vec2::new(116.0, 52.0),
         );
         let play_hit = ui.interact(play, egui::Id::new("ace-play"), Sense::click());
-        let play_t = ui.ctx().animate_bool_with_time(
+        let play_t = ui.ctx().animate_bool_with_time_and_easing(
             egui::Id::new("ace-play-hover"),
             play_hit.hovered(),
             0.20,
-        );
+         smooth_ease);
         if play_hit.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
@@ -14088,11 +14104,11 @@ impl App {
         let busy = self.launching.load(Ordering::Relaxed) || self.fast_busy;
         let running = self.game_alive();
         let start = ui.interact(play_rect, egui::Id::new("home-start"), Sense::click());
-        let hover_t = ui.ctx().animate_bool_with_time(
+        let hover_t = ui.ctx().animate_bool_with_time_and_easing(
             egui::Id::new("home-start-hover"),
             start.hovered(),
             0.22,
-        );
+         smooth_ease);
         if start.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
@@ -14186,11 +14202,11 @@ impl App {
             egui::Id::new("home-edit-background"),
             Sense::click(),
         );
-        let edit_t = ui.ctx().animate_bool_with_time(
+        let edit_t = ui.ctx().animate_bool_with_time_and_easing(
             egui::Id::new("home-edit-background-hover"),
             edit.hovered(),
             0.22,
-        );
+         smooth_ease);
         if edit.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
@@ -14680,11 +14696,11 @@ impl App {
         );
         let add_row = Rect::from_min_size(egui::pos2(left, y + 12.0), Vec2::new(width, 32.0));
         let add_response = ui.interact(add_row, egui::Id::new("home-add-server"), Sense::click());
-        let add_t = ui.ctx().animate_bool_with_time(
+        let add_t = ui.ctx().animate_bool_with_time_and_easing(
             egui::Id::new("home-add-server-hover"),
             add_response.hovered(),
             0.16,
-        );
+         smooth_ease);
         painter.rect_filled(
             add_row,
             Rounding::same(8.0),
@@ -24361,11 +24377,12 @@ Report: {}",
             .map(|toast| (toast.text.clone(), toast.level, now - toast.born))
             .collect();
         for (index, (text, level, age)) in toasts.iter().enumerate() {
-            let fade_in = ease((age / 0.32).clamp(0.0, 1.0));
-            let fade_out = 1.0 - ease(((age - 4.1) / 0.9).clamp(0.0, 1.0));
+            let fade_in = smooth_ease((age / 0.36).clamp(0.0, 1.0));
+            let out_t = smooth_ease(((age - 4.1) / 0.9).clamp(0.0, 1.0));
+            let fade_out = 1.0 - out_t;
             let fade = (fade_in * fade_out).clamp(0.0, 1.0);
-            let slide_x = (1.0 - fade_in) * 26.0;
-            let slide_y = (1.0 - fade_in) * -10.0;
+            let slide_x = (1.0 - fade_in) * 26.0 + out_t * 18.0;
+            let slide_y = (1.0 - fade_in) * -10.0 + out_t * 6.0;
             egui::Area::new(egui::Id::new(("toast", index)))
                 .order(egui::Order::Foreground)
                 .anchor(
@@ -24511,23 +24528,32 @@ impl eframe::App for App {
         self.poll_tunnel();
         let dt = ctx.input(|i| i.stable_dt).min(0.05);
         self.time += dt;
-        // Remember where the pointer has been so the UI can paint a smooth
-        // glowing trail behind it.
-        if let Some(pos) = ctx.pointer_latest_pos() {
+        // Smooth the pointer position so the spotlight and the trail glide
+        // between input events instead of stepping from sample to sample.
+        let pointer = ctx.pointer_latest_pos();
+        let steady = match (pointer, self.cursor_spot) {
+            (Some(pos), Some(prev)) => {
+                Some(prev + (pos - prev) * (1.0 - (-dt * 26.0).exp()))
+            }
+            (Some(pos), None) => Some(pos),
+            (None, _) => None,
+        };
+        self.cursor_spot = steady;
+        if let Some(pos) = steady {
             let moved = self
                 .cursor_trail
                 .last()
-                .map(|(last, _)| last.distance(pos) > 0.5)
+                .map(|(last, _)| last.distance(pos) > 0.35)
                 .unwrap_or(true);
             if moved {
                 self.cursor_trail.push((pos, self.time));
-                if self.cursor_trail.len() > 72 {
+                if self.cursor_trail.len() > 96 {
                     self.cursor_trail.remove(0);
                 }
             }
         }
         self.cursor_trail
-            .retain(|(_, stamp)| self.time - *stamp < 0.6);
+            .retain(|(_, stamp)| self.time - *stamp < 0.65);
         // The count of mods is refreshed every few seconds, never per frame.
         if self.time > self.mod_counts_at {
             self.mod_counts.clear();
@@ -24536,9 +24562,12 @@ impl eframe::App for App {
             }
             self.mod_counts_at = self.time + 4.0;
         }
-        self.anim = (self.anim + dt * 4.5).min(1.0);
-        self.page_fade = (self.page_fade - dt * 5.0).max(0.0);
-        self.page_enter = (self.page_enter + dt * 2.4).min(1.0);
+        self.anim = (self.anim + dt * 3.6).min(1.0);
+        self.page_fade *= (-dt * 6.5).exp();
+        if self.page_fade < 0.001 {
+            self.page_fade = 0.0;
+        }
+        self.page_enter = (self.page_enter + dt * 2.2).min(1.0);
         let nav_target = match self.page {
             Page::Home => 0.0,
             Page::Instances => 1.0,
@@ -24550,10 +24579,15 @@ impl eframe::App for App {
             Page::Friends => 7.0,
             _ => self.nav_slide,
         };
-        let slide_dt = 1.0 - (-dt * 9.0).exp();
-        self.nav_slide += (nav_target - self.nav_slide) * slide_dt;
-        if (nav_target - self.nav_slide).abs() < 0.0002 {
+        // Critically damped spring: the nav pill starts gently, glides, and
+        // settles without overshoot.
+        let slide_acc =
+            (nav_target - self.nav_slide) * 210.0 - self.nav_slide_vel * 29.0;
+        self.nav_slide_vel += slide_acc * dt;
+        self.nav_slide += self.nav_slide_vel * dt;
+        if (nav_target - self.nav_slide).abs() < 0.0004 && self.nav_slide_vel.abs() < 0.002 {
             self.nav_slide = nav_target;
+            self.nav_slide_vel = 0.0;
         }
         let veil_target = if self.launching.load(Ordering::Relaxed)
             || (self.launch_started_at >= 0.0 && (self.time - self.launch_started_at) < 1.3)
@@ -24562,7 +24596,14 @@ impl eframe::App for App {
         } else {
             0.0
         };
-        self.launch_veil += (veil_target - self.launch_veil) * (1.0 - (-dt * 7.0).exp());
+        let veil_acc =
+            (veil_target - self.launch_veil) * 160.0 - self.launch_veil_vel * 26.0;
+        self.launch_veil_vel += veil_acc * dt;
+        self.launch_veil = (self.launch_veil + self.launch_veil_vel * dt).clamp(0.0, 1.0);
+        if (veil_target - self.launch_veil).abs() < 0.0004 && self.launch_veil_vel.abs() < 0.002 {
+            self.launch_veil = veil_target;
+            self.launch_veil_vel = 0.0;
+        }
         self.skin_anim = (self.skin_anim + dt * 0.8).min(1.0);
         self.campfire_anim = (self.campfire_anim + dt * 2.0) % 6.28;
         self.greeting_timer += dt;
@@ -24769,7 +24810,7 @@ impl eframe::App for App {
 
         // A quick fade from black when the launcher opens, so the scene settles
         // in instead of popping onto the screen.
-        let startup = (1.0 - ease(self.anim)).clamp(0.0, 1.0);
+        let startup = (1.0 - smooth_ease(self.anim)).clamp(0.0, 1.0);
         if startup > 0.001 {
             let painter = ctx.layer_painter(egui::LayerId::new(
                 egui::Order::Foreground,
