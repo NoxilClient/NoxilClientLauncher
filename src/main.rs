@@ -2841,6 +2841,9 @@ fn renderer_set(version: &str) -> Vec<&'static str> {
             "VSNURh3q", // c2me
             "wnEe9KBa", // very many players
             "Ps1zyz6x", // scalablelux
+            "9s6osm5g", // cloth config
+            "1eAoo2KR", // yacl
+            "TjSm1wrD", // modernfix (mVUS build for 26.3 / 1.21.11)
         ];
     }
     vec![
@@ -2884,6 +2887,9 @@ fn managed_prefix(name: &str) -> bool {
         "vmp-fabric",
         "scalablelux",
         "frametothetrash",
+        "cloth-config",
+        "yet_another_config_lib",
+        "modernfix",
     ]
     .iter()
     .any(|prefix| lower.starts_with(prefix))
