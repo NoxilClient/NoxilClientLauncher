@@ -4864,7 +4864,7 @@ impl App {
         cape: &market::Listing,
         owned: bool,
         equipped: bool,
-        coins: u32,
+        coins: u64,
         uuid: &str,
         admin: bool,
         acts: &mut Vec<MarketAct>,
@@ -4983,9 +4983,10 @@ impl App {
             FontId::proportional(9.0),
             MUTED,
         );
-        let short = coins < cape.price && !owned;
+        let price = cape.price as u64;
+        let short = coins < price && !owned;
         if short {
-            let note = format!("Need {} more coins", cape.price - coins);
+            let note = format!("Need {} more coins", price - coins);
             let note_font = FontId::proportional(9.0);
             painter.text(
                 egui::pos2(info_left, rect.top() + 76.0),

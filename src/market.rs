@@ -88,7 +88,7 @@ pub struct MarketState {
     #[serde(default)]
     pub ok: bool,
     #[serde(default)]
-    pub coins: u32,
+    pub coins: u64,
     #[serde(default)]
     pub admin: bool,
     #[serde(default)]
