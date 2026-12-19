@@ -1293,26 +1293,6 @@ impl App {
                 alpha(Color32::from_rgb(8, 5, 16), (fade * 60.0) as u8),
             );
         }
-        // Right floating utility rail.
-        let rr = Rect::from_min_max(
-            egui::pos2(rect.right() - 52.0, rect.top() + 72.0),
-            egui::pos2(rect.right() - 12.0, rect.bottom() - 24.0),
-        );
-        painter.rect_filled(rr, Rounding::same(18.0), Color32::from_rgba_unmultiplied(18, 15, 28, 200));
-        painter.rect_stroke(rr, Rounding::same(18.0), Stroke::new(1.0, alpha(Color32::WHITE, 20)));
-        let btn1 = Rect::from_center_size(egui::pos2(rr.center().x, rr.top() + 30.0), Vec2::splat(36.0));
-        let btn2 = Rect::from_center_size(egui::pos2(rr.center().x, rr.top() + 76.0), Vec2::splat(36.0));
-        for (r, icon_kind) in [(btn1, 0usize), (btn2, 1usize)].iter() {
-            painter.rect_filled(*r, Rounding::same(10.0), alpha(Color32::WHITE, 10));
-            if *icon_kind == 0 {
-                painter.text(r.center(), Align2::CENTER_CENTER, "C", FontId::proportional(14.0), Color32::WHITE);
-            } else {
-                painter.text(r.center(), Align2::CENTER_CENTER, "N", FontId::proportional(14.0), Color32::WHITE);
-            }
-            let hit = ui.interact(*r, egui::Id::new(("right-rail", icon_kind)), Sense::click());
-            if hit.hovered() { ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand); }
-            if hit.clicked() && *icon_kind == 0 { self.go(Page::Friends); }
-        }
         self.cinematic_rail(ui, rect);
     }
 
@@ -1332,14 +1312,6 @@ impl App {
             },
             OBS_SIDE,
         );
-        painter.line_segment(
-            [
-                egui::pos2(rail.right(), rail.top() + 10.0),
-                egui::pos2(rail.right(), rail.bottom() - 10.0),
-            ],
-            Stroke::new(1.0, alpha(Color32::WHITE, 16)),
-        );
-
         // Noxil emblem at the top: goes back Home.
         let logo_rect = Rect::from_center_size(
             egui::pos2(rail.center().x, rail.top() + 32.0),
@@ -1431,15 +1403,7 @@ impl App {
             cy += step;
         }
 
-        // Divider above Settings, pinned to the bottom.
         let bottom_y = rail.bottom() - 44.0;
-        painter.line_segment(
-            [
-                egui::pos2(rail.left() + 14.0, bottom_y - 30.0),
-                egui::pos2(rail.right() - 14.0, bottom_y - 30.0),
-            ],
-            Stroke::new(1.0, alpha(Color32::WHITE, 14)),
-        );
         let r = Rect::from_center_size(egui::pos2(rail.center().x, bottom_y), Vec2::splat(cell));
         let hit = ui
             .interact(r, egui::Id::new("rail-settings"), Sense::click())
@@ -1801,6 +1765,17 @@ impl App {
 
     pub(super) fn cinematic_home(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let painter = ui.painter().with_clip_rect(rect);
+        // Lightweight starfield over the whole stage.
+        for i in 0..60u32 {
+            let seed = i as f32 * 12.9898;
+            let bx = (seed.sin() * 43758.547).fract().abs();
+            let by = (seed.cos() * 9631.17).fract().abs();
+            let size = 0.8 + (i % 4) as f32 * 0.45;
+            let a = 30.0 + ((i * 37) % 80) as f32;
+            let px = rect.left() + bx * rect.width();
+            let py = rect.top() + by * rect.height();
+            painter.circle_filled(egui::pos2(px, py), size, alpha(Color32::WHITE, a as u8));
+        }
         let left = rect.left() + CX_RAIL_W + 24.0;
         let right = rect.right() - 24.0;
         let top = rect.top() + 56.0 + 12.0;
@@ -1826,6 +1801,16 @@ impl App {
             22,
         );
 
+        // Nametag above the player.
+        let name = self.session.as_ref().map(|s| s.username.clone()).unwrap_or_else(|| "Noxil Client".to_string());
+        painter.text(
+            egui::pos2(center_x, top + 24.0),
+            Align2::CENTER_CENTER,
+            name,
+            FontId::proportional(13.0),
+            Color32::WHITE,
+        );
+
         // Centred player stage.
         let dock_h = 96.0;
         let stage_rect = Rect::from_min_max(
@@ -1834,29 +1819,21 @@ impl App {
         );
         ui.scope_builder(egui::UiBuilder::new().max_rect(stage_rect), |ui| {
             ui.set_clip_rect(stage_rect);
-            self.skin_preview(ui);
+            self.skin_preview(ui, false);
         });
 
         // Secondary "Add Account" ghost slot to the right and behind.
         let ghost = Rect::from_center_size(
-            egui::pos2(right - 96.0, stage_rect.center().y),
-            Vec2::new(112.0, 230.0),
+            egui::pos2(right - 60.0, stage_rect.center().y + 50.0),
+            Vec2::new(46.0, 74.0),
         );
-        painter.rect_filled(ghost, Rounding::same(14.0), alpha(Color32::from_rgb(18, 14, 30), 90));
-        painter.rect_stroke(ghost, Rounding::same(14.0), Stroke::new(1.0, alpha(Color32::WHITE, 18)));
+        painter.rect_filled(ghost, Rounding::same(10.0), alpha(Color32::from_rgb(18, 14, 30), 35));
         painter.text(
             ghost.center(),
             Align2::CENTER_CENTER,
             "?",
-            FontId::proportional(46.0),
-            alpha(Color32::WHITE, 70),
-        );
-        painter.text(
-            egui::pos2(ghost.center().x, ghost.bottom() - 18.0),
-            Align2::CENTER_CENTER,
-            "Add Account",
-            FontId::proportional(10.0),
-            alpha(Color32::WHITE, 110),
+            FontId::proportional(22.0),
+            alpha(Color32::WHITE, 40),
         );
 
         // ------------------------------------------------ bottom play dock --
@@ -1890,7 +1867,7 @@ impl App {
         let launch_w = (dock_w - 120.0).clamp(200.0, 320.0);
         let launch_h = 52.0;
         let launch = Rect::from_center_size(
-            egui::pos2(dock.left() + 24.0 + launch_w * 0.5, dock.center().y),
+            egui::pos2(dock.center().x, dock.center().y),
             Vec2::new(launch_w, launch_h),
         );
         let arrow_w = 44.0;
@@ -1968,15 +1945,6 @@ impl App {
         if arrow_hit.clicked() && ready {
             self.version_menu = !self.version_menu;
         }
-
-        // version label on right side of dock
-        painter.text(
-            egui::pos2(dock.right() - 16.0, dock.top() + 16.0),
-            Align2::RIGHT_TOP,
-            format!("{} · {}", inst.mc_version, loader),
-            FontId::proportional(9.0),
-            alpha(Color32::WHITE, 150),
-        );
 
         // ------------------------------------------ VERSION DROPDOWN --
         if self.version_menu {

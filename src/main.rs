@@ -5500,22 +5500,24 @@ impl App {
         });
     }
 
-    fn skin_preview(&mut self, ui: &mut egui::Ui) {
+    fn skin_preview(&mut self, ui: &mut egui::Ui, framed: bool) {
         let width = ui.available_width();
         let height = (width * 0.95).clamp(210.0, 320.0);
         let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
         let painter = ui.painter().with_clip_rect(rect.expand(8.0));
         let center = rect.center() + Vec2::new(0.0, 10.0);
-        painter.rect_filled(
-            rect,
-            Rounding::same(17.0),
-            alpha(Color32::from_rgb(11, 8, 21), 185),
-        );
-        painter.rect_stroke(
-            rect,
-            Rounding::same(17.0),
-            Stroke::new(1.0, alpha(theme_violet_light(), 72)),
-        );
+        if framed {
+            painter.rect_filled(
+                rect,
+                Rounding::same(17.0),
+                alpha(Color32::from_rgb(11, 8, 21), 185),
+            );
+            painter.rect_stroke(
+                rect,
+                Rounding::same(17.0),
+                Stroke::new(1.0, alpha(theme_violet_light(), 72)),
+            );
+        }
         painter.line_segment(
             [
                 egui::pos2(rect.left() + 18.0, rect.bottom() - 28.0),
@@ -5780,31 +5782,33 @@ impl App {
             );
         }
 
-        // Name tag pinned to the bottom of the preview.
-        let name = self
-            .session
-            .as_ref()
-            .map(|s| s.username.clone())
-            .unwrap_or_else(|| "Noxil Client".to_string());
-        let galley = painter.layout_no_wrap(name, FontId::proportional(12.0), theme_text());
-        let pad = Vec2::new(12.0, 5.0);
-        let tag = Rect::from_min_size(
-            egui::pos2(rect.left() + 10.0, rect.bottom() - galley.size().y - 16.0),
-            galley.size() + pad * 2.0,
-        );
-        painter.rect_filled(tag, Rounding::ZERO, alpha(theme_card(), 235));
-        painter.rect_stroke(tag, Rounding::ZERO, Stroke::new(1.0, theme_line()));
-        if self.session.is_some() {
-            painter.circle_filled(
-                egui::pos2(tag.left() + 7.0, tag.center().y),
-                2.5,
-                Color32::from_rgb(120, 220, 160),
+        // Name tag only in the framed preview.
+        if framed {
+            let name = self
+                .session
+                .as_ref()
+                .map(|s| s.username.clone())
+                .unwrap_or_else(|| "Noxil Client".to_string());
+            let galley = painter.layout_no_wrap(name, FontId::proportional(12.0), theme_text());
+            let pad = Vec2::new(12.0, 5.0);
+            let tag = Rect::from_min_size(
+                egui::pos2(rect.left() + 10.0, rect.bottom() - galley.size().y - 16.0),
+                galley.size() + pad * 2.0,
             );
+            painter.rect_filled(tag, Rounding::ZERO, alpha(theme_card(), 235));
+            painter.rect_stroke(tag, Rounding::ZERO, Stroke::new(1.0, theme_line()));
+            if self.session.is_some() {
+                painter.circle_filled(
+                    egui::pos2(tag.left() + 7.0, tag.center().y),
+                    2.5,
+                    Color32::from_rgb(120, 220, 160),
+                );
+            }
+            painter.galley(tag.left_top() + pad, galley, theme_text());
         }
-        painter.galley(tag.left_top() + pad, galley, theme_text());
 
         // Speech bubble only while the character is greeting you.
-        if greeting && ramp > 0.02 && !self.greetings.is_empty() {
+        if framed && greeting && ramp > 0.02 && !self.greetings.is_empty() {
             let text = self.greetings[self.greeting_index % self.greetings.len()];
             let galley =
                 painter.layout_no_wrap(text.to_string(), FontId::proportional(12.0), theme_text());
@@ -7310,7 +7314,7 @@ impl App {
                     ui.vertical(|ui| {
                         ui.set_width(full * 0.36);
                         ui.set_min_height(hero_h - 44.0);
-                        self.skin_preview(ui);
+                        self.skin_preview(ui, true);
                     });
                     ui.add_space(18.0);
                     ui.vertical(|ui| {
@@ -19542,7 +19546,7 @@ Report: {}",
                             .color(theme_muted()),
                         );
                         ui.add_space(16.0);
-                        self.skin_preview(ui);
+                        self.skin_preview(ui, true);
                         ui.add_space(14.0);
                         ui.horizontal_wrapped(|ui| {
                             if ui.add(solid_button(self.tr("Upload skin"))).clicked() {
