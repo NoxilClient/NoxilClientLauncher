@@ -19721,35 +19721,63 @@ Report: {}",
                 ui.add_space(5.0);
                 ui.label(RichText::new("Launcher updates and improvements").size(11.0).color(theme_dim()));
                 ui.add_space(18.0);
-                let stories = [
-                    ("Skin editor improvements", "Upload skins in the background, clearer error messages and support for legacy 64×32 skins."),
-                    ("A smoother account experience", "Account skin uploads no longer block the launcher while they finish."),
-                    ("Renderer options for 1.8.9", "Choose the bundled Astatine Vulkan renderer for compatible 1.8.9 instances."),
-                ];
-                for (index, (title, description)) in stories.iter().enumerate() {
-                    egui::Frame::none()
-                        .fill(theme_card())
-                        .rounding(Rounding::same(11.0))
-                        .stroke(Stroke::new(1.0, theme_line()))
-                        .inner_margin(egui::Margin::same(14.0))
-                        .show(ui, |ui| {
-                            ui.horizontal(|ui| {
-                                let (thumb, _) = ui.allocate_exact_size(Vec2::new(118.0, 86.0), Sense::hover());
-                                if let Some(image) = self.news_images.get(index) {
-                                    ui.painter().image(image.id(), thumb, uv_full(), Color32::WHITE);
-                                } else {
-                                    ui.painter().rect_filled(thumb, Rounding::same(7.0), theme_sidebar());
-                                }
-                                ui.vertical(|ui| {
-                                    ui.label(RichText::new(format!("UPDATE  ·  {}", env!("CARGO_PKG_VERSION"))).size(8.5).color(theme_violet_light()));
-                                    ui.add_space(5.0);
-                                    ui.label(RichText::new(*title).size(13.5).color(theme_text()).strong());
-                                    ui.add_space(4.0);
-                                    ui.label(RichText::new(*description).size(10.5).color(theme_muted()));
+                if !self.site_news.is_empty() {
+                    for (index, item) in self.site_news.iter().enumerate() {
+                        egui::Frame::none()
+                            .fill(theme_card())
+                            .rounding(Rounding::same(11.0))
+                            .stroke(Stroke::new(1.0, theme_line()))
+                            .inner_margin(egui::Margin::same(14.0))
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    let (thumb, _) = ui.allocate_exact_size(Vec2::new(118.0, 86.0), Sense::hover());
+                                    if let Some(image) = self.site_news_textures.get(index).and_then(|t| t.as_ref()) {
+                                        ui.painter().image(image.id(), thumb, uv_full(), Color32::WHITE);
+                                    } else {
+                                        ui.painter().rect_filled(thumb, Rounding::same(7.0), theme_sidebar());
+                                    }
+                                    ui.vertical(|ui| {
+                                        ui.label(RichText::new(if item.tag.is_empty() { "UPDATE".to_string() } else { item.tag.clone() }).size(8.5).color(theme_violet_light()));
+                                        ui.add_space(5.0);
+                                        ui.label(RichText::new(&item.title).size(13.5).color(theme_text()).strong());
+                                        ui.add_space(4.0);
+                                        if !item.subtitle.is_empty() { ui.label(RichText::new(&item.subtitle).size(10.5).color(theme_muted())); }
+                                    });
                                 });
                             });
-                        });
-                    ui.add_space(10.0);
+                        ui.add_space(10.0);
+                    }
+                } else {
+                    let stories = [
+                        ("Skin editor improvements", "Upload skins in the background, clearer error messages and support for legacy 64×32 skins."),
+                        ("A smoother account experience", "Account skin uploads no longer block the launcher while they finish."),
+                        ("Renderer options for 1.8.9", "Choose the bundled Astatine Vulkan renderer for compatible 1.8.9 instances."),
+                    ];
+                    for (index, (title, description)) in stories.iter().enumerate() {
+                        egui::Frame::none()
+                            .fill(theme_card())
+                            .rounding(Rounding::same(11.0))
+                            .stroke(Stroke::new(1.0, theme_line()))
+                            .inner_margin(egui::Margin::same(14.0))
+                            .show(ui, |ui| {
+                                ui.horizontal(|ui| {
+                                    let (thumb, _) = ui.allocate_exact_size(Vec2::new(118.0, 86.0), Sense::hover());
+                                    if let Some(image) = self.news_images.get(index) {
+                                        ui.painter().image(image.id(), thumb, uv_full(), Color32::WHITE);
+                                    } else {
+                                        ui.painter().rect_filled(thumb, Rounding::same(7.0), theme_sidebar());
+                                    }
+                                    ui.vertical(|ui| {
+                                        ui.label(RichText::new(format!("UPDATE  ·  {}", env!("CARGO_PKG_VERSION"))).size(8.5).color(theme_violet_light()));
+                                        ui.add_space(5.0);
+                                        ui.label(RichText::new(*title).size(13.5).color(theme_text()).strong());
+                                        ui.add_space(4.0);
+                                        ui.label(RichText::new(*description).size(10.5).color(theme_muted()));
+                                    });
+                                });
+                            });
+                        ui.add_space(10.0);
+                    }
                 }
             });
     }

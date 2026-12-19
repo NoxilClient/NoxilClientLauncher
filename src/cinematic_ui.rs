@@ -986,7 +986,9 @@ impl App {
     pub(super) fn cinematic_shell(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let painter = ui.painter().with_clip_rect(rect);
         let corner = 16.0;
-        painter.rect_filled(rect, Rounding::same(corner), OBS_BG);
+        painter.rect_filled(rect, Rounding::same(corner), Color32::from_rgb(8, 6, 13));
+        radial_glow(&painter, egui::pos2(rect.center().x, rect.center().y), 520.0, Color32::from_rgb(109, 40, 217), 30);
+        radial_glow(&painter, egui::pos2(rect.center().x, rect.center().y + 60.0), 260.0, Color32::from_rgb(168, 85, 247), 22);
 
         if self.page == Page::Home {
             self.cinematic_home(ui, rect);
@@ -1290,6 +1292,26 @@ impl App {
                 Rounding::same(corner),
                 alpha(Color32::from_rgb(8, 5, 16), (fade * 60.0) as u8),
             );
+        }
+        // Right floating utility rail.
+        let rr = Rect::from_min_max(
+            egui::pos2(rect.right() - 52.0, rect.top() + 72.0),
+            egui::pos2(rect.right() - 12.0, rect.bottom() - 24.0),
+        );
+        painter.rect_filled(rr, Rounding::same(18.0), Color32::from_rgba_unmultiplied(18, 15, 28, 200));
+        painter.rect_stroke(rr, Rounding::same(18.0), Stroke::new(1.0, alpha(Color32::WHITE, 20)));
+        let btn1 = Rect::from_center_size(egui::pos2(rr.center().x, rr.top() + 30.0), Vec2::splat(36.0));
+        let btn2 = Rect::from_center_size(egui::pos2(rr.center().x, rr.top() + 76.0), Vec2::splat(36.0));
+        for (r, icon_kind) in [(btn1, 0usize), (btn2, 1usize)].iter() {
+            painter.rect_filled(*r, Rounding::same(10.0), alpha(Color32::WHITE, 10));
+            if *icon_kind == 0 {
+                painter.text(r.center(), Align2::CENTER_CENTER, "C", FontId::proportional(14.0), Color32::WHITE);
+            } else {
+                painter.text(r.center(), Align2::CENTER_CENTER, "N", FontId::proportional(14.0), Color32::WHITE);
+            }
+            let hit = ui.interact(*r, egui::Id::new(("right-rail", icon_kind)), Sense::click());
+            if hit.hovered() { ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand); }
+            if hit.clicked() && *icon_kind == 0 { self.go(Page::Friends); }
         }
         self.cinematic_rail(ui, rect);
     }
@@ -1786,207 +1808,76 @@ impl App {
         let content_w = (right - left).max(420.0);
         let content_h = (bottom - top).max(300.0);
         let ready = self.time > 0.8;
-        let enter_t = self.page_enter;
-        let enter = move |delay: f32| -> f32 {
-            let t = ((enter_t - delay) / 0.55).clamp(0.0, 1.0);
-            1.0 - (1.0 - t).powi(3)
-        };
+        let center_x = (left + right) * 0.5;
 
-        let quick_h = 60.0;
-        let news_card_h = (content_h * 0.25).clamp(118.0, 168.0);
-        let news_top = bottom - news_card_h;
-        let label_y = news_top - 24.0;
-        let hero_top = top + quick_h + 12.0;
-        let hero_h = (label_y - 12.0 - hero_top).clamp(210.0, 340.0);
-        let hero = Rect::from_min_size(
-            egui::pos2(left, hero_top + (1.0 - enter(0.0)) * 12.0),
-            Vec2::new(content_w, hero_h),
-        );
-
-        // ------------------------------------------------ QUICKPLAY BAR --
-        let qp_bar = Rect::from_min_size(
-            egui::pos2(left, top + (1.0 - enter(0.0)) * 8.0),
-            Vec2::new(content_w, quick_h),
-        );
-        painter.rect_filled(qp_bar, Rounding::same(14.0), Color32::from_rgb(15, 15, 19));
-        painter.rect_stroke(
-            qp_bar,
-            Rounding::same(14.0),
-            Stroke::new(1.0, alpha(Color32::WHITE, 16)),
-        );
-        paint_display_text(
+        // Cosmic nebula glow behind the centred player stage.
+        radial_glow(
             &painter,
-            qp_bar.left() + 18.0,
-            qp_bar.center().y - 4.5,
-            "QUICKPLAY",
-            display_font(7.2),
-            OBS_TXT3,
-            1.4,
-        );
-        let mut pill_x = qp_bar.left() + 118.0;
-        let pill_area_right = qp_bar.right() - 12.0;
-        let instances: Vec<Instance> = self.instances.clone();
-        let mut picked: Option<usize> = None;
-        if instances.is_empty() {
-            painter.text(
-                egui::pos2(pill_x, qp_bar.center().y),
-                Align2::LEFT_CENTER,
-                "No instances yet",
-                FontId::proportional(10.6),
-                OBS_TXT3,
-            );
-        } else {
-            for (index, inst) in instances.iter().enumerate() {
-                let label = inst.name.clone();
-                let font = FontId::proportional(10.8);
-                let pw = cx_text_width(&painter, &label, &font) + 54.0;
-                if pill_x + pw > pill_area_right {
-                    break;
-                }
-                let pr = Rect::from_min_size(
-                    egui::pos2(pill_x, qp_bar.center().y - 17.0),
-                    Vec2::new(pw, 34.0),
-                );
-                let hit = ui
-                    .interact(pr, egui::Id::new(("qp-instance", index)), Sense::click())
-                    .on_hover_text(format!("{} · {}", inst.mc_version, inst.loader));
-                if hit.hovered() {
-                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                }
-                let hov = ui.ctx().animate_bool_with_time(
-                    egui::Id::new(("qp-instance-hover", index)),
-                    hit.hovered(),
-                    0.15,
-                );
-                let selected = index == self.selected;
-                painter.rect_filled(
-                    pr,
-                    Rounding::same(10.0),
-                    cx_mix(OBS_CARD, OBS_HOVER, hov),
-                );
-                painter.rect_stroke(
-                    pr,
-                    Rounding::same(10.0),
-                    Stroke::new(
-                        1.0,
-                        if selected {
-                            alpha(V_LIGHT, 170)
-                        } else {
-                            cx_mix(alpha(Color32::WHITE, 16), alpha(V_LIGHT, 110), hov)
-                        },
-                    ),
-                );
-                let thumb = Rect::from_min_size(
-                    egui::pos2(pr.left() + 6.0, pr.center().y - 11.0),
-                    Vec2::splat(22.0),
-                );
-                if let Some(texture) = version_art_path(&inst.mc_version)
-                    .and_then(|path| self.instance_icon(ui.ctx(), &path.to_string_lossy()))
-                {
-                    rounded_image(&painter, &texture, thumb, cover_uv(texture.size(), thumb), 5.0, Color32::WHITE);
-                } else {
-                    painter.rect_filled(thumb, Rounding::same(5.0), alpha(V_MAIN, 110));
-                    painter.text(
-                        thumb.center(),
-                        Align2::CENTER_CENTER,
-                        inst.mc_version.chars().take(3).collect::<String>(),
-                        FontId::proportional(7.4),
-                        Color32::WHITE,
-                    );
-                }
-                painter.text(
-                    egui::pos2(thumb.right() + 8.0, pr.center().y),
-                    Align2::LEFT_CENTER,
-                    cx_truncate(&painter, &label, &font, pw - 42.0),
-                    font,
-                    cx_mix(OBS_TXT2, OBS_TXT, hov.max(if selected { 1.0 } else { 0.0 })),
-                );
-                if hit.clicked() && ready {
-                    picked = Some(index);
-                }
-                pill_x += pw + 8.0;
-            }
-        }
-        if let Some(index) = picked {
-            self.select_instance(index);
-        }
-
-        // ------------------------------------------------------ HERO CARD --
-        painter.rect_filled(hero, Rounding::same(16.0), Color32::from_rgb(15, 11, 22));
-        if let Some(texture) = self.background.texture() {
-            let breath = (self.time * 0.18).sin();
-            let zoom = (self.config.background_zoom * (1.0 + 0.006 * breath)).max(1.0);
-            let fx = (self.config.background_focus_x + 0.003 * (self.time * 0.09).sin()).clamp(0.0, 1.0);
-            let fy = (self.config.background_focus_y + 0.002 * (self.time * 0.07).cos()).clamp(0.0, 1.0);
-            let uv = cover_uv_focus(texture.size(), hero, [fx, fy], zoom);
-            rounded_image(&painter, texture, hero, uv, 16.0, Color32::WHITE);
-        }
-        // Vignette + bottom gradient for contrast.
-        rounded_gradient(
-            &painter,
-            hero,
-            16.0,
-            alpha(Color32::from_rgb(10, 10, 14), 110),
-            Color32::TRANSPARENT,
-            false,
-        );
-        let lower = Rect::from_min_max(
-            egui::pos2(hero.left(), hero.top() + hero.height() * 0.42),
-            hero.right_bottom(),
-        );
-        rounded_gradient(
-            &painter,
-            lower,
-            16.0,
-            Color32::TRANSPARENT,
-            alpha(Color32::from_rgb(10, 10, 14), 220),
-            false,
+            egui::pos2(center_x, top + content_h * 0.42),
+            360.0,
+            Color32::from_rgb(139, 92, 246),
+            34,
         );
         radial_glow(
             &painter,
-            egui::pos2(hero.center().x, hero.center().y - 14.0),
-            170.0,
-            V_MAIN,
-            54,
+            egui::pos2(center_x, top + content_h * 0.42),
+            180.0,
+            Color32::from_rgb(196, 181, 253),
+            22,
         );
 
-        // Lightweight drifting snow motes inside the banner.
-        for i in 0..24u32 {
-            let seed = i as f32 * 12.9898;
-            let bx = (seed.sin() * 43758.547).fract().abs();
-            let speed = 0.012 + (i % 5) as f32 * 0.006;
-            let by = ((seed.cos() * 9631.17).fract().abs() + self.time * speed) % 1.0;
-            let drift = (self.time * 0.35 + i as f32) .sin() * 6.0;
-            let px = hero.left() + 8.0 + bx * (hero.width() - 16.0) + drift;
-            let py = hero.top() + 6.0 + by * (hero.height() - 12.0);
-            if px > hero.left() + 4.0 && px < hero.right() - 4.0 {
-                let size = 1.2 + (i % 4) as f32 * 0.55;
-                let a = 40.0 + ((i * 37) % 90) as f32;
-                painter.circle_filled(egui::pos2(px, py), size, alpha(Color32::WHITE, a as u8));
-            }
-        }
+        // Centred player stage.
+        let dock_h = 96.0;
+        let stage_rect = Rect::from_min_max(
+            egui::pos2(left, top),
+            egui::pos2(right, bottom - dock_h - 16.0),
+        );
+        ui.scope_builder(egui::UiBuilder::new().max_rect(stage_rect), |ui| {
+            ui.set_clip_rect(stage_rect);
+            self.skin_preview(ui);
+        });
+
+        // Secondary "Add Account" ghost slot to the right and behind.
+        let ghost = Rect::from_center_size(
+            egui::pos2(right - 96.0, stage_rect.center().y),
+            Vec2::new(112.0, 230.0),
+        );
+        painter.rect_filled(ghost, Rounding::same(14.0), alpha(Color32::from_rgb(18, 14, 30), 90));
+        painter.rect_stroke(ghost, Rounding::same(14.0), Stroke::new(1.0, alpha(Color32::WHITE, 18)));
+        painter.text(
+            ghost.center(),
+            Align2::CENTER_CENTER,
+            "?",
+            FontId::proportional(46.0),
+            alpha(Color32::WHITE, 70),
+        );
+        painter.text(
+            egui::pos2(ghost.center().x, ghost.bottom() - 18.0),
+            Align2::CENTER_CENTER,
+            "Add Account",
+            FontId::proportional(10.0),
+            alpha(Color32::WHITE, 110),
+        );
+
+        // ------------------------------------------------ bottom play dock --
+        let dock_w = content_w.clamp(360.0, 520.0);
+        let dock = Rect::from_center_size(
+            egui::pos2(center_x, bottom - dock_h * 0.5),
+            Vec2::new(dock_w, dock_h),
+        );
+        // shadow
+        painter.rect_filled(
+            dock.translate(Vec2::new(0.0, 8.0)),
+            Rounding::same(20.0),
+            alpha(Color32::BLACK, 110),
+        );
+        painter.rect_filled(dock, Rounding::same(20.0), Color32::from_rgb(18, 15, 28));
         painter.rect_stroke(
-            hero,
-            Rounding::same(16.0),
-            Stroke::new(1.0, alpha(Color32::WHITE, 22)),
+            dock,
+            Rounding::same(20.0),
+            Stroke::new(1.0, alpha(Color32::WHITE, 24)),
         );
 
-        // Floating Noxil emblem.
-        let float = (self.time * 1.1).sin() * 3.0;
-        let pulse = 0.5 + 0.5 * (self.time * 1.5).sin();
-        let mark = egui::pos2(hero.center().x, hero.center().y - 44.0 + float);
-        cx_gem(&painter, mark, 26.0 + pulse * 1.2, pulse);
-        paint_display_text(
-            &painter,
-            mark.x - 21.0,
-            mark.y + 34.0,
-            "NOXIL",
-            display_font(9.2),
-            Color32::from_rgba_unmultiplied(236, 230, 250, 190),
-            2.4,
-        );
-
-        // ------------------------------------------- SPLIT LAUNCH BUTTON --
         let inst = self.current();
         let loader = if inst.loader == "ornithe" {
             "Ornithe"
@@ -1995,13 +1886,14 @@ impl App {
         } else {
             "Fabric"
         };
-        let launch_w = 324.0_f32.min(hero.width() - 48.0);
-        let launch_h = 60.0;
+
+        let launch_w = (dock_w - 120.0).clamp(200.0, 320.0);
+        let launch_h = 52.0;
         let launch = Rect::from_center_size(
-            egui::pos2(hero.center().x, hero.bottom() - 24.0 - launch_h * 0.5),
+            egui::pos2(dock.left() + 24.0 + launch_w * 0.5, dock.center().y),
             Vec2::new(launch_w, launch_h),
         );
-        let arrow_w = 46.0;
+        let arrow_w = 44.0;
         let main_rect = Rect::from_min_max(
             launch.left_top(),
             egui::pos2(launch.right() - arrow_w, launch.bottom()),
@@ -2010,6 +1902,7 @@ impl App {
             egui::pos2(launch.right() - arrow_w, launch.top()),
             launch.right_bottom(),
         );
+
         let main_hit = ui
             .interact(main_rect, egui::Id::new("launch-main"), Sense::click())
             .on_hover_text(if self.game_alive() { "Stop the game" } else { "Launch Minecraft" });
@@ -2019,7 +1912,7 @@ impl App {
         if main_hit.hovered() || arrow_hit.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
-        let launching = self.launching.load(Ordering::Relaxed);
+        let launching = self.launching.load(std::sync::atomic::Ordering::Relaxed);
         let running = self.game_alive();
         let hovered = ui.ctx().animate_bool_with_time(
             egui::Id::new("launch-main-hover"),
@@ -2035,257 +1928,55 @@ impl App {
         let (from, to) = if running {
             (Color32::from_rgb(220, 38, 38), Color32::from_rgb(185, 28, 28))
         } else if launching {
-            (GREEN_HOVER, Color32::from_rgb(21, 128, 61))
+            (Color32::from_rgb(34, 197, 94), Color32::from_rgb(21, 128, 61))
         } else {
-            (
-                cx_mix(GREEN, Color32::from_rgb(38, 211, 103), hovered),
-                cx_mix(Color32::from_rgb(30, 185, 88), GREEN, hovered),
-            )
+            (Color32::from_rgb(168, 85, 247), Color32::from_rgb(139, 92, 246))
         };
-        // Soft emerald glow (red, and much weaker, while the game is running).
+        let mix = if pressed { 1.0 } else { hovered };
+        let fill = cx_mix(from, to, mix * 0.35);
+        // glow only when not running
         if !running {
-            let glow = 26.0 + hovered * 10.0;
-            for (grow, op) in [(7.0, glow * 0.55), (2.0, glow)] {
-                painter.rect_filled(
-                    launch.expand(grow),
-                    Rounding::same(12.0 + grow),
-                    alpha(Color32::from_rgb(34, 197, 94), op as u8),
-                );
-            }
+            radial_glow(&painter, launch.center(), 90.0, from, 40);
         }
-        let body = launch.translate(Vec2::new(0.0, if pressed { 1.0 } else { 0.0 }));
-        painter.rect_filled(
-            body.translate(Vec2::new(0.0, 4.0)),
-            Rounding::same(12.0),
-            alpha(Color32::BLACK, 90),
-        );
-        rounded_gradient(&painter, body, 12.0, from, to, true);
+        painter.rect_filled(main_rect, Rounding::same(14.0), fill);
+        painter.rect_filled(arrow_rect, Rounding { nw: 0.0, sw: 0.0, ne: 14.0, se: 14.0 }, cx_mix(from, to, 0.2));
+        painter.rect_stroke(launch, Rounding::same(14.0), Stroke::new(1.0, alpha(Color32::WHITE, 40)));
+        // separator
         painter.line_segment(
-            [
-                egui::pos2(body.left() + 14.0, body.top() + 1.0),
-                egui::pos2(body.right() - 14.0, body.top() + 1.0),
-            ],
-            Stroke::new(1.0, alpha(Color32::WHITE, 64)),
+            [egui::pos2(arrow_rect.left(), arrow_rect.top() + 8.0), egui::pos2(arrow_rect.left(), arrow_rect.bottom() - 8.0)],
+            Stroke::new(1.0, alpha(Color32::WHITE, 60)),
         );
-        painter.rect_stroke(
-            body,
-            Rounding::same(12.0),
-            Stroke::new(1.0, alpha(Color32::WHITE, 40)),
-        );
-        let divider_x = body.right() - arrow_w;
-        painter.line_segment(
-            [
-                egui::pos2(divider_x, body.top() + 10.0),
-                egui::pos2(divider_x, body.bottom() - 10.0),
-            ],
-            Stroke::new(1.0, alpha(Color32::BLACK, 50)),
-        );
-        if arrow_hover > 0.01 {
-            painter.rect_filled(
-                Rect::from_min_max(
-                    egui::pos2(divider_x + 1.0, body.top() + 1.0),
-                    egui::pos2(body.right() - 1.0, body.bottom() - 1.0),
-                ),
-                Rounding { nw: 0.0, sw: 0.0, ne: 11.0, se: 11.0 },
-                alpha(Color32::BLACK, (34.0 * arrow_hover) as u8),
-            );
-        }
-        let title = if running {
-            "Stop Game".to_string()
-        } else if launching {
-            "Launching…".to_string()
-        } else {
-            "Launch Game".to_string()
-        };
-        let sub = format!("Noxil Client {} · {}", inst.mc_version, loader);
         painter.text(
-            egui::pos2(body.left() + 20.0, body.center().y - 9.0),
-            Align2::LEFT_CENTER,
-            &title,
-            display_font(14.6),
+            main_rect.center() - Vec2::new(0.0, 6.0),
+            Align2::CENTER_CENTER,
+            if running { "STOP GAME" } else if launching { "STARTING…" } else { "PLAY" },
+            FontId::proportional(16.0),
             Color32::WHITE,
         );
         painter.text(
-            egui::pos2(body.left() + 20.0, body.center().y + 11.0),
-            Align2::LEFT_CENTER,
-            cx_truncate(&painter, &sub, &FontId::proportional(10.4), launch_w - arrow_w - 36.0),
-            FontId::proportional(10.4),
-            Color32::from_rgba_unmultiplied(255, 255, 255, 216),
+            main_rect.center() + Vec2::new(0.0, 12.0),
+            Align2::CENTER_CENTER,
+            format!("{} · {}", inst.mc_version, loader),
+            FontId::proportional(9.5),
+            alpha(Color32::WHITE, 200),
         );
-        cx_chevron(
-            &painter,
-            egui::pos2(divider_x + arrow_w * 0.5, body.center().y),
-            4.0,
-            Color32::WHITE,
-        );
+        cx_chevron(&painter, arrow_rect.center(), 4.0, Color32::WHITE);
+
         if main_hit.clicked() && ready && !launching {
-            if running {
-                self.stop_game();
-            } else {
-                self.rocket_origin = Some(launch.center());
-                self.play();
-            }
+            if running { self.stop_game(); } else { self.play(); }
         }
         if arrow_hit.clicked() && ready {
             self.version_menu = !self.version_menu;
         }
 
-        // -------------------------------------------- NEWS & UPDATES GRID --
-        paint_display_text(
-            &painter,
-            left + 1.0,
-            label_y,
-            "NEWS & UPDATES",
-            display_font(7.8),
-            OBS_TXT3,
-            1.4,
+        // version label on right side of dock
+        painter.text(
+            egui::pos2(dock.right() - 16.0, dock.top() + 16.0),
+            Align2::RIGHT_TOP,
+            format!("{} · {}", inst.mc_version, loader),
+            FontId::proportional(9.0),
+            alpha(Color32::WHITE, 150),
         );
-        let gap = 16.0;
-        let cols = 3.0;
-        let cw = ((content_w - gap * (cols - 1.0)) / cols).max(120.0);
-        let site_count = self.site_news.len().min(3);
-        for i in 0..3 {
-            let cr_base = Rect::from_min_size(
-                egui::pos2(
-                    left + i as f32 * (cw + gap),
-                    news_top + (1.0 - enter(0.12 + i as f32 * 0.05)) * 14.0,
-                ),
-                Vec2::new(cw, news_card_h),
-            );
-            let hit = ui.interact(cr_base, egui::Id::new(("news-card", i)), Sense::click());
-            let hov = ui.ctx().animate_bool_with_time(
-                egui::Id::new(("news-card-hover", i)),
-                hit.hovered(),
-                0.15,
-            );
-            let cr = cr_base.translate(Vec2::new(0.0, -2.0 * hov));
-            if i < site_count {
-                // Real news card loaded from the Noxil website.
-                let (title, subtitle, tag) = {
-                    let item = &self.site_news[i];
-                    (item.title.clone(), item.subtitle.clone(), item.tag.clone())
-                };
-                painter.rect_filled(cr, Rounding::same(14.0), OBS_CARD);
-                if let Some(Some(tex)) = self.site_news_textures.get(i) {
-                    rounded_image(&painter, tex, cr, cover_uv(tex.size(), cr), 14.0, Color32::WHITE);
-                } else {
-                    rounded_gradient(
-                        &painter,
-                        cr,
-                        14.0,
-                        cx_mix(Color32::from_rgb(52, 26, 100), Color32::from_rgb(78, 38, 148), hov),
-                        cx_mix(Color32::from_rgb(20, 12, 38), Color32::from_rgb(28, 16, 52), hov),
-                        true,
-                    );
-                }
-                rounded_gradient(
-                    &painter,
-                    cr,
-                    14.0,
-                    alpha(Color32::from_rgb(8, 5, 16), 20),
-                    Color32::from_rgba_unmultiplied(8, 5, 16, 225),
-                    false,
-                );
-                // Tag pill.
-                let tag_text = if tag.trim().is_empty() { "NEWS".to_string() } else { tag.to_uppercase() };
-                let tag_font = FontId::proportional(8.2);
-                let tag_w = cx_text_width(&painter, &tag_text, &tag_font) + 16.0;
-                let tag_rect = Rect::from_min_size(
-                    egui::pos2(cr.left() + 12.0, cr.top() + 12.0),
-                    Vec2::new(tag_w, 20.0),
-                );
-                painter.rect_filled(tag_rect, Rounding::same(6.0), Color32::from_rgba_unmultiplied(139, 92, 246, 220));
-                painter.text(
-                    tag_rect.center(),
-                    Align2::CENTER_CENTER,
-                    &tag_text,
-                    tag_font,
-                    Color32::WHITE,
-                );
-                let tf = display_font(11.4);
-                let sf = FontId::proportional(9.4);
-                painter.text(
-                    egui::pos2(cr.left() + 14.0, cr.bottom() - 32.0),
-                    Align2::LEFT_CENTER,
-                    cx_truncate(&painter, &title, &tf, cw - 28.0),
-                    tf,
-                    Color32::WHITE,
-                );
-                if !subtitle.is_empty() {
-                    painter.text(
-                        egui::pos2(cr.left() + 14.0, cr.bottom() - 15.0),
-                        Align2::LEFT_CENTER,
-                        cx_truncate(&painter, &subtitle, &sf, cw - 28.0),
-                        sf,
-                        Color32::from_rgb(198, 192, 216),
-                    );
-                }
-                painter.rect_stroke(
-                    cr,
-                    Rounding::same(14.0),
-                    Stroke::new(
-                        1.0,
-                        cx_mix(alpha(Color32::WHITE, 18), alpha(V_MAIN, 170), hov),
-                    ),
-                );
-            } else {
-                // Empty placeholder card (until the website has news).
-                painter.rect_filled(
-                    cr,
-                    Rounding::same(14.0),
-                    cx_mix(OBS_CARD, Color32::from_rgb(30, 22, 48), hov),
-                );
-                let img_h = news_card_h * 0.56;
-                let img_rect = Rect::from_min_max(
-                    cr.left_top() + Vec2::new(1.0, 1.0),
-                    egui::pos2(cr.right() - 1.0, cr.top() + img_h),
-                );
-                painter.rect_filled(
-                    img_rect,
-                    Rounding { nw: 13.0, ne: 13.0, sw: 0.0, se: 0.0 },
-                    cx_mix(OBS_SKEL, Color32::from_rgb(38, 28, 60), hov),
-                );
-                // Shimmer sweep on the image header.
-                let sweep = ((self.time * 0.55 + i as f32 * 0.4) % 1.6) / 1.6;
-                if sweep < 1.0 {
-                    let sx = img_rect.left() - 60.0 + sweep * (img_rect.width() + 120.0);
-                    painter.add(egui::Shape::convex_polygon(
-                        vec![
-                            egui::pos2(sx, img_rect.top()),
-                            egui::pos2(sx + 34.0, img_rect.top()),
-                            egui::pos2(sx + 14.0, img_rect.bottom()),
-                            egui::pos2(sx - 20.0, img_rect.bottom()),
-                        ],
-                        Color32::from_rgba_unmultiplied(255, 255, 255, 8),
-                        Stroke::NONE,
-                    ));
-                }
-                painter.line_segment(
-                    [
-                        egui::pos2(cr.left() + 1.0, cr.top() + img_h),
-                        egui::pos2(cr.right() - 1.0, cr.top() + img_h),
-                    ],
-                    Stroke::new(1.0, alpha(Color32::WHITE, 12)),
-                );
-                let bar_x = cr.left() + 16.0;
-                let bars_top = cr.top() + img_h + 16.0;
-                let bar = |w: f32, y: f32| {
-                    painter.rect_filled(
-                        Rect::from_min_size(egui::pos2(bar_x, y), Vec2::new(w, 8.0)),
-                        Rounding::same(4.0),
-                        Color32::from_rgb(40, 31, 60),
-                    );
-                };
-                bar((cw - 32.0) * (0.72 + 0.05 * hov), bars_top);
-                bar((cw - 32.0) * 0.46, bars_top + 16.0);
-                painter.rect_stroke(
-                    cr,
-                    Rounding::same(14.0),
-                    Stroke::new(1.0, cx_mix(alpha(Color32::WHITE, 16), alpha(V_MAIN, 130), hov)),
-                );
-            }
-            let _ = &hit;
-        }
 
         // ------------------------------------------ VERSION DROPDOWN --
         if self.version_menu {
@@ -2295,10 +1986,7 @@ impl App {
             let row_h = 36.0;
             let menu_h = count as f32 * row_h + 14.0;
             let mut menu = Rect::from_min_size(
-                egui::pos2(
-                    (launch.right() - menu_w).max(left),
-                    launch.bottom() + 8.0,
-                ),
+                egui::pos2((launch.right() - menu_w).max(left), launch.bottom() + 8.0),
                 Vec2::new(menu_w, menu_h),
             );
             if menu.bottom() > rect.bottom() - 8.0 {
