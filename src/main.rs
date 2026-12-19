@@ -56,55 +56,40 @@ fn theme_pick(standard: Color32, winter: Color32) -> Color32 {
 }
 
 fn theme_bg() -> Color32 {
-    theme_pick(Color32::from_rgb(7, 4, 14), Color32::from_rgb(18, 10, 30))
+    Color32::from_rgb(10, 10, 12)
 }
 fn theme_sidebar() -> Color32 {
-    theme_pick(Color32::from_rgb(20, 11, 34), Color32::from_rgb(23, 14, 38))
+    Color32::from_rgb(13, 13, 16)
 }
 fn theme_card() -> Color32 {
-    theme_pick(Color32::from_rgb(20, 13, 36), Color32::from_rgb(32, 20, 51))
+    Color32::from_rgb(17, 17, 21)
 }
 fn theme_card_hover() -> Color32 {
-    theme_pick(Color32::from_rgb(44, 26, 74), Color32::from_rgb(48, 28, 74))
+    Color32::from_rgb(24, 24, 31)
 }
 fn theme_line() -> Color32 {
-    theme_pick(
-        Color32::from_rgb(62, 45, 100),
-        Color32::from_rgb(72, 46, 99),
-    )
+    Color32::from_rgba_unmultiplied(255, 255, 255, 16)
 }
 fn theme_text() -> Color32 {
-    theme_pick(
-        Color32::from_rgb(255, 255, 255),
-        Color32::from_rgb(255, 255, 255),
-    )
+    Color32::from_rgb(244, 244, 245)
 }
 fn theme_muted() -> Color32 {
-    theme_pick(
-        Color32::from_rgb(164, 151, 185),
-        Color32::from_rgb(198, 183, 218),
-    )
+    Color32::from_rgb(161, 161, 170)
 }
 fn theme_dim() -> Color32 {
-    theme_pick(
-        Color32::from_rgb(112, 91, 139),
-        Color32::from_rgb(142, 117, 171),
-    )
+    Color32::from_rgb(113, 113, 122)
 }
 /// The one accent of the shell: the lit icon in the rail.
 fn theme_accent() -> Color32 {
-    theme_pick(
-        Color32::from_rgb(139, 92, 246),
-        Color32::from_rgb(218, 96, 255),
-    )
+    Color32::from_rgb(139, 92, 246)
 }
 /// The vivid violet used for selection and primary actions.
 fn theme_violet() -> Color32 {
-    Color32::from_rgb(124, 58, 237)
+    Color32::from_rgb(139, 92, 246)
 }
 /// Lighter violet for hover, outlines and glows.
 fn theme_violet_light() -> Color32 {
-    Color32::from_rgb(167, 139, 250)
+    Color32::from_rgb(168, 85, 247)
 }
 
 /// The part of a picture that fills a rect without stretching it: the picture
@@ -3414,6 +3399,10 @@ struct App {
     account_skin_loading: HashSet<String>,
     /// The account manager sheet (also opened by LOOKS and the top-bar chip).
     accounts_open: bool,
+    /// Top-bar account dropdown open.
+    profile_menu: bool,
+    /// Home launch button version dropdown open.
+    version_menu: bool,
     head: Option<egui::TextureHandle>,
     logo: Option<egui::TextureHandle>,
     /// Thumbnails of the news cards on Home.
@@ -3911,6 +3900,8 @@ impl App {
             account_skins: HashMap::new(),
             account_skin_loading: HashSet::new(),
             accounts_open: false,
+            profile_menu: false,
+            version_menu: false,
             head: None,
             logo,
             news_images,
@@ -24709,7 +24700,7 @@ impl eframe::App for App {
         let _ = (busy, rocket_flying);
         // Smooth 60 fps pacing on every page while the window is focused;
         // slow down only when the launcher is in the background.
-        ctx.request_repaint_after(Duration::from_millis(if focused { 16 } else { 250 }));
+        ctx.request_repaint_after(Duration::from_millis(if focused { 33 } else { 250 }));
 
         egui::CentralPanel::default()
             .frame(egui::Frame::none().fill(Color32::TRANSPARENT))
@@ -24739,7 +24730,7 @@ impl eframe::App for App {
 
         // Cursor spotlight and fading trail, above the interface but below
         // launch overlays and toasts.
-        self.paint_cursor_fx(ctx);
+        // Cursor spotlight and trail stay off: they cost frames on slower GPUs.
 
         // Full-window launch animation, above every panel and page.
         self.launch_overlay(ctx);
