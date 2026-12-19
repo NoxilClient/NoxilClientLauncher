@@ -453,27 +453,34 @@ pub fn texture_image(bytes: &[u8]) -> Option<(Vec<u8>, usize, usize)> {
     Some((pixels, w, h))
 }
 
-/// Crops any picture to the w:h shape (centered, filling the whole cape) and
-/// scales it to w x h RGBA. No bars: the cape is fully covered.
+/// Background color for the empty space around a fitted picture.
+const CAPE_FIT_BG: image::Rgba<u8> = image::Rgba([10, 7, 20, 255]);
+
+/// Fits any picture inside the w:h cape shape without cutting it: the whole
+/// image is scaled down (or up) with its aspect ratio kept, centered on a
+/// w x h RGBA canvas. The leftover area gets a dark cape background, so the
+/// uploaded PNG/GIF is always fully visible on the cape.
 fn cover_design(img: &image::RgbaImage, w: usize, h: usize) -> Vec<u8> {
     let (iw, ih) = (img.width().max(1), img.height().max(1));
     let target_ratio = w as f32 / h as f32;
     let ratio = iw as f32 / ih as f32;
-    let (cw, ch) = if ratio > target_ratio {
-        (((ih as f32) * target_ratio).round().max(1.0) as u32, ih)
+    let (nw, nh) = if ratio > target_ratio {
+        (
+            w as u32,
+            ((w as f32 / ratio).round().max(1.0) as u32).min(h as u32),
+        )
     } else {
-        (iw, ((iw as f32) / target_ratio).round().max(1.0) as u32)
+        (
+            ((h as f32 * ratio).round().max(1.0) as u32).min(w as u32),
+            h as u32,
+        )
     };
-    let x = (iw - cw) / 2;
-    let y = (ih - ch) / 2;
-    let cropped = image::imageops::crop_imm(img, x, y, cw, ch).to_image();
-    image::imageops::resize(
-        &cropped,
-        w as u32,
-        h as u32,
-        image::imageops::FilterType::Lanczos3,
-    )
-    .into_raw()
+    let resized = image::imageops::resize(img, nw, nh, image::imageops::FilterType::Lanczos3);
+    let mut canvas = image::RgbaImage::from_pixel(w as u32, h as u32, CAPE_FIT_BG);
+    let ox = ((w as u32).saturating_sub(nw)) / 2;
+    let oy = ((h as u32).saturating_sub(nh)) / 2;
+    image::imageops::overlay(&mut canvas, &resized, ox as i64, oy as i64);
+    canvas.into_raw()
 }
 
 /// Copies a design (dw x dh) into the 320x352 cape atlas: scaled to 160x352
@@ -505,8 +512,8 @@ fn atlas_from_design(pixels: &[u8], dw: usize, dh: usize) -> Option<Vec<u8>> {
 }
 
 /// Converts an uploaded PNG/JPG/WebP (or the first GIF frame) into a cape
-/// atlas: the picture is cropped to the tall 10:22 cape shape, scaled to
-/// 160x352 and copied into both halves (FRONT and BACK).
+/// atlas: the picture is scaled to fit the whole 10:22 cape shape (centered,
+/// no cropping, dark margins) and copied into both halves (FRONT and BACK).
 pub fn upload_pixels(bytes: &[u8]) -> Option<Vec<u8>> {
     let decoded = image::load_from_memory(bytes).ok()?.to_rgba8();
     let design = cover_design(&decoded, CAPE_HALF_W, CAPE_HALF_H);
@@ -1047,7 +1054,7 @@ mod tests {
         assert_eq!((w, h), (CAPE_W, CAPE_H));
         assert_eq!(pixels, editor.pixels);
 
-        // An uploaded PNG fills the same design in both FRONT and BACK halves.
+        // An uploaded PNG fits whole inside the cape (no crop) and FRONT == BACK.
         let tiny = image::RgbaImage::from_pixel(16, 16, image::Rgba([200, 50, 100, 255]));
         let mut bytes = Vec::new();
         image::DynamicImage::ImageRgba8(tiny)
@@ -1055,14 +1062,19 @@ mod tests {
             .unwrap();
         let converted = upload_pixels(&bytes).unwrap();
         assert_eq!(converted.len(), CAPE_W * CAPE_H * 4);
-        // A 16:16 picture covers the whole cape and FRONT == BACK.
+        // A 16:16 picture becomes a centered 160x160 square with dark bars.
+        let top = (CAPE_HALF_H - CAPE_HALF_W) / 2;
         for y in 0..CAPE_H {
             for x in 0..CAPE_HALF_W {
                 let l = (y * CAPE_W + x) * 4;
                 let r = (y * CAPE_W + CAPE_HALF_W + x) * 4;
-                assert_eq!(converted[l], 200);
-                assert_eq!(converted[l + 1], 50);
-                assert_eq!(converted[l + 2], 100);
+                if y >= top && y < top + CAPE_HALF_W {
+                    assert_eq!(converted[l], 200);
+                    assert_eq!(converted[l + 1], 50);
+                    assert_eq!(converted[l + 2], 100);
+                } else {
+                    assert_eq!(&converted[l..l + 4], &[10, 7, 20, 255]);
+                }
                 assert_eq!(&converted[l..l + 4], &converted[r..r + 4]);
             }
         }
