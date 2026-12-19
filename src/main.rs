@@ -56,28 +56,28 @@ fn theme_pick(standard: Color32, winter: Color32) -> Color32 {
 }
 
 fn theme_bg() -> Color32 {
-    Color32::from_rgb(10, 10, 12)
+    Color32::from_rgb(12, 8, 22)
 }
 fn theme_sidebar() -> Color32 {
-    Color32::from_rgb(13, 13, 16)
+    Color32::from_rgb(16, 11, 28)
 }
 fn theme_card() -> Color32 {
-    Color32::from_rgb(17, 17, 21)
+    Color32::from_rgb(23, 17, 37)
 }
 fn theme_card_hover() -> Color32 {
-    Color32::from_rgb(24, 24, 31)
+    Color32::from_rgb(33, 23, 55)
 }
 fn theme_line() -> Color32 {
-    Color32::from_rgba_unmultiplied(255, 255, 255, 16)
+    Color32::from_rgba_unmultiplied(200, 180, 255, 20)
 }
 fn theme_text() -> Color32 {
-    Color32::from_rgb(244, 244, 245)
+    Color32::from_rgb(244, 242, 250)
 }
 fn theme_muted() -> Color32 {
-    Color32::from_rgb(161, 161, 170)
+    Color32::from_rgb(170, 162, 192)
 }
 fn theme_dim() -> Color32 {
-    Color32::from_rgb(113, 113, 122)
+    Color32::from_rgb(122, 114, 148)
 }
 /// The one accent of the shell: the lit icon in the rail.
 fn theme_accent() -> Color32 {
@@ -2276,6 +2276,13 @@ fn push_box_y(
     }
 }
 
+/// One news card loaded from the Noxil website (news.json).
+struct SiteNews {
+    title: String,
+    subtitle: String,
+    tag: String,
+}
+
 enum Msg {
     BackgroundPicked(std::path::PathBuf),
     BackgroundVideoDecoded(std::path::PathBuf, Vec<Vec<u8>>),
@@ -2298,6 +2305,7 @@ enum Msg {
     Installed(String),
     InstallError(String),
     Progress(String, f32),
+    SiteNews(Vec<(SiteNews, Option<Vec<u8>>)>),
 }
 
 // --------------------------------------------------------------- helpers ----
@@ -3407,6 +3415,10 @@ struct App {
     logo: Option<egui::TextureHandle>,
     /// Thumbnails of the news cards on Home.
     news_images: Vec<egui::TextureHandle>,
+    /// News loaded from the Noxil website.
+    site_news: Vec<SiteNews>,
+    site_news_textures: Vec<Option<egui::TextureHandle>>,
+    site_news_started: bool,
     /// Colour of the eyelid, taken from the skin right above the eyes.
     blink_color: Color32,
     skin: Option<egui::TextureHandle>,
@@ -3905,6 +3917,9 @@ impl App {
             head: None,
             logo,
             news_images,
+            site_news: Vec::new(),
+            site_news_textures: Vec::new(),
+            site_news_started: false,
             blink_color: Color32::from_rgb(46, 34, 32),
             skin: None,
             skin_pixels: None,
@@ -6112,6 +6127,27 @@ impl App {
                 }
                 Msg::SkinCheckFailed => {
                     self.skin_polling = false;
+                }
+                Msg::SiteNews(items) => {
+                    let mut textures = Vec::with_capacity(items.len());
+                    for (index, (_, bytes)) in items.iter().enumerate() {
+                        let texture = bytes.as_ref().and_then(|bytes| {
+                            let decoded = image::load_from_memory(bytes).ok()?.to_rgba8();
+                            let size = [decoded.width() as usize, decoded.height() as usize];
+                            let pixels = decoded
+                                .pixels()
+                                .map(|p| Color32::from_rgba_unmultiplied(p[0], p[1], p[2], p[3]))
+                                .collect();
+                            Some(ctx.load_texture(
+                                format!("site-news-{}", index),
+                                egui::ColorImage { size, pixels },
+                                egui::TextureOptions::LINEAR,
+                            ))
+                        });
+                        textures.push(texture);
+                    }
+                    self.site_news = items.into_iter().map(|(item, _)| item).collect();
+                    self.site_news_textures = textures;
                 }
                 Msg::Installed(name) => {
                     self.fast_busy = false;
@@ -24367,6 +24403,59 @@ Report: {}",
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if !self.site_news_started {
+            self.site_news_started = true;
+            let tx = self.tx.clone();
+            std::thread::spawn(move || {
+                let mut items: Vec<(SiteNews, Option<Vec<u8>>)> = Vec::new();
+                if let Ok(text) = http::get_text("https://noxilclient.github.io/news.json") {
+                    if let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) {
+                        let arr = value
+                            .as_array()
+                            .cloned()
+                            .or_else(|| value.get("news").and_then(|v| v.as_array()).cloned());
+                        if let Some(arr) = arr {
+                            for item in arr.iter().take(6) {
+                                let title = item
+                                    .get("title")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .trim()
+                                    .to_string();
+                                if title.is_empty() {
+                                    continue;
+                                }
+                                let subtitle = item
+                                    .get("subtitle")
+                                    .or_else(|| item.get("description"))
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .trim()
+                                    .to_string();
+                                let tag = item
+                                    .get("tag")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("NEWS")
+                                    .trim()
+                                    .to_string();
+                                let image = item
+                                    .get("image")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or("")
+                                    .to_string();
+                                let bytes = if image.starts_with("http") {
+                                    http::get_bytes(&image).ok()
+                                } else {
+                                    None
+                                };
+                                items.push((SiteNews { title, subtitle, tag }, bytes));
+                            }
+                        }
+                    }
+                }
+                let _ = tx.send(Msg::SiteNews(items));
+            });
+        }
         if let Some(info) = updater::take_result() {
             if updater::is_newer(&info.version, env!("CARGO_PKG_VERSION")) {
                 self.update_version = Some(info.version.clone());

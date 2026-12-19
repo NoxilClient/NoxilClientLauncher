@@ -19,11 +19,11 @@ const GLASS: Color32 = Color32::from_rgba_premultiplied(14, 14, 18, 235);
 const GLASS_HOVER: Color32 = Color32::from_rgba_premultiplied(24, 24, 31, 245);
 const PANEL: Color32 = Color32::from_rgba_premultiplied(15, 15, 19, 240);
 const CX_RAIL_W: f32 = 64.0;
-const OBS_BG: Color32 = Color32::from_rgb(10, 10, 12);
-const OBS_SIDE: Color32 = Color32::from_rgb(13, 13, 16);
-const OBS_CARD: Color32 = Color32::from_rgb(17, 17, 21);
-const OBS_HOVER: Color32 = Color32::from_rgb(24, 24, 31);
-const OBS_SKEL: Color32 = Color32::from_rgb(28, 28, 36);
+const OBS_BG: Color32 = Color32::from_rgb(12, 8, 22);
+const OBS_SIDE: Color32 = Color32::from_rgb(16, 11, 28);
+const OBS_CARD: Color32 = Color32::from_rgb(23, 17, 37);
+const OBS_HOVER: Color32 = Color32::from_rgb(33, 23, 55);
+const OBS_SKEL: Color32 = Color32::from_rgb(31, 24, 48);
 const OBS_TXT: Color32 = Color32::from_rgb(244, 244, 245);
 const OBS_TXT2: Color32 = Color32::from_rgb(161, 161, 170);
 const OBS_TXT3: Color32 = Color32::from_rgb(113, 113, 122);
@@ -1011,15 +1011,15 @@ impl App {
                 rect,
                 uv,
                 corner,
-                alpha(Color32::WHITE, 10),
+                alpha(Color32::WHITE, 70),
             );
         }
         rounded_gradient(
             &painter,
             rect,
             corner,
-            Color32::from_rgba_unmultiplied(22, 14, 34, 245),
-            OBS_BG,
+            Color32::from_rgba_unmultiplied(16, 10, 30, 205),
+            Color32::from_rgba_unmultiplied(10, 7, 18, 238),
             false,
         );
         radial_glow(
@@ -1331,7 +1331,8 @@ impl App {
         }
         let pulse = 0.5 + 0.5 * (self.time * 1.6).sin();
         cx_gem(&painter, logo_rect.center(), 12.5, pulse);
-        if logo_hit.clicked() {
+        let ready = self.time > 0.8;
+        if logo_hit.clicked() && ready {
             self.go(Page::Home);
         }
 
@@ -1399,7 +1400,7 @@ impl App {
             }
             let ink = cx_mix(cx_mix(OBS_TXT3, Color32::from_rgb(228, 228, 231), hover), Color32::WHITE, lit);
             cx_side_icon(&painter, *icon, r.center(), 7.2, ink);
-            if hit.clicked() {
+            if hit.clicked() && ready {
                 match page {
                     Some(p) => self.go(*p),
                     None => self.accounts_open = true,
@@ -1436,7 +1437,7 @@ impl App {
         }
         let ink = cx_mix(cx_mix(OBS_TXT3, Color32::from_rgb(228, 228, 231), hover), Color32::WHITE, lit);
         cx_side_icon(&painter, 7, r.center(), 7.2, ink);
-        if hit.clicked() {
+        if hit.clicked() && ready {
             self.go(Page::Settings);
         }
     }
@@ -1598,7 +1599,7 @@ impl App {
         painter.rect_filled(
             pill,
             Rounding::same(10.0),
-            cx_mix(Color32::from_rgb(20, 20, 26), OBS_HOVER, pill_hover),
+            cx_mix(Color32::from_rgb(24, 18, 38), OBS_HOVER, pill_hover),
         );
         painter.rect_stroke(
             pill,
@@ -1649,7 +1650,7 @@ impl App {
             3.0,
             cx_mix(OBS_TXT3, OBS_TXT2, pill_hover),
         );
-        if pill_hit.clicked() {
+        if pill_hit.clicked() && self.time > 0.8 {
             self.profile_menu = !self.profile_menu;
         }
 
@@ -1666,7 +1667,7 @@ impl App {
                 Rounding::same(12.0),
                 alpha(Color32::BLACK, 90),
             );
-            painter.rect_filled(menu, Rounding::same(12.0), Color32::from_rgb(20, 20, 25));
+            painter.rect_filled(menu, Rounding::same(12.0), Color32::from_rgb(24, 18, 38));
             painter.rect_stroke(
                 menu,
                 Rounding::same(12.0),
@@ -1784,6 +1785,7 @@ impl App {
         let bottom = rect.bottom() - 24.0;
         let content_w = (right - left).max(420.0);
         let content_h = (bottom - top).max(300.0);
+        let ready = self.time > 0.8;
         let enter_t = self.page_enter;
         let enter = move |delay: f32| -> f32 {
             let t = ((enter_t - delay) / 0.55).clamp(0.0, 1.0);
@@ -1899,7 +1901,7 @@ impl App {
                     font,
                     cx_mix(OBS_TXT2, OBS_TXT, hov.max(if selected { 1.0 } else { 0.0 })),
                 );
-                if hit.clicked() {
+                if hit.clicked() && ready {
                     picked = Some(index);
                 }
                 pill_x += pw + 8.0;
@@ -2040,14 +2042,16 @@ impl App {
                 cx_mix(Color32::from_rgb(30, 185, 88), GREEN, hovered),
             )
         };
-        // Soft emerald glow.
-        let glow = if running { 34.0 } else { 26.0 + hovered * 10.0 };
-        for (grow, op) in [(7.0, glow * 0.55), (2.0, glow)] {
-            painter.rect_filled(
-                launch.expand(grow),
-                Rounding::same(12.0 + grow),
-                alpha(Color32::from_rgb(34, 197, 94), op as u8),
-            );
+        // Soft emerald glow (red, and much weaker, while the game is running).
+        if !running {
+            let glow = 26.0 + hovered * 10.0;
+            for (grow, op) in [(7.0, glow * 0.55), (2.0, glow)] {
+                painter.rect_filled(
+                    launch.expand(grow),
+                    Rounding::same(12.0 + grow),
+                    alpha(Color32::from_rgb(34, 197, 94), op as u8),
+                );
+            }
         }
         let body = launch.translate(Vec2::new(0.0, if pressed { 1.0 } else { 0.0 }));
         painter.rect_filled(
@@ -2114,7 +2118,7 @@ impl App {
             4.0,
             Color32::WHITE,
         );
-        if main_hit.clicked() && !launching {
+        if main_hit.clicked() && ready && !launching {
             if running {
                 self.stop_game();
             } else {
@@ -2122,7 +2126,7 @@ impl App {
                 self.play();
             }
         }
-        if arrow_hit.clicked() {
+        if arrow_hit.clicked() && ready {
             self.version_menu = !self.version_menu;
         }
 
@@ -2139,10 +2143,13 @@ impl App {
         let gap = 16.0;
         let cols = 3.0;
         let cw = ((content_w - gap * (cols - 1.0)) / cols).max(120.0);
+        let site_count = self.site_news.len().min(3);
         for i in 0..3 {
-            let lift = 0.0;
             let cr_base = Rect::from_min_size(
-                egui::pos2(left + i as f32 * (cw + gap), news_top + (1.0 - enter(0.12 + i as f32 * 0.05)) * 14.0),
+                egui::pos2(
+                    left + i as f32 * (cw + gap),
+                    news_top + (1.0 - enter(0.12 + i as f32 * 0.05)) * 14.0,
+                ),
                 Vec2::new(cw, news_card_h),
             );
             let hit = ui.interact(cr_base, egui::Id::new(("news-card", i)), Sense::click());
@@ -2151,100 +2158,93 @@ impl App {
                 hit.hovered(),
                 0.15,
             );
-            let cr = cr_base.translate(Vec2::new(0.0, -2.0 * hov + lift));
-            if i == 0 {
-                // Featured Open Beta card.
+            let cr = cr_base.translate(Vec2::new(0.0, -2.0 * hov));
+            if i < site_count {
+                // Real news card loaded from the Noxil website.
+                let (title, subtitle, tag) = {
+                    let item = &self.site_news[i];
+                    (item.title.clone(), item.subtitle.clone(), item.tag.clone())
+                };
+                painter.rect_filled(cr, Rounding::same(14.0), OBS_CARD);
+                if let Some(Some(tex)) = self.site_news_textures.get(i) {
+                    rounded_image(&painter, tex, cr, cover_uv(tex.size(), cr), 14.0, Color32::WHITE);
+                } else {
+                    rounded_gradient(
+                        &painter,
+                        cr,
+                        14.0,
+                        cx_mix(Color32::from_rgb(52, 26, 100), Color32::from_rgb(78, 38, 148), hov),
+                        cx_mix(Color32::from_rgb(20, 12, 38), Color32::from_rgb(28, 16, 52), hov),
+                        true,
+                    );
+                }
                 rounded_gradient(
                     &painter,
                     cr,
                     14.0,
-                    cx_mix(Color32::from_rgb(46, 20, 92), Color32::from_rgb(66, 30, 128), hov),
-                    cx_mix(Color32::from_rgb(16, 9, 30), Color32::from_rgb(24, 13, 44), hov),
-                    true,
+                    alpha(Color32::from_rgb(8, 5, 16), 20),
+                    Color32::from_rgba_unmultiplied(8, 5, 16, 225),
+                    false,
                 );
-                let beam = egui::Shape::convex_polygon(
-                    vec![
-                        egui::pos2(cr.left() + cw * 0.16, cr.top()),
-                        egui::pos2(cr.left() + cw * 0.32, cr.top()),
-                        egui::pos2(cr.left() + cw * 0.08, cr.bottom()),
-                        egui::pos2(cr.left() - cw * 0.08, cr.bottom()),
-                    ],
-                    alpha(V_MAIN, 36),
-                    Stroke::NONE,
+                // Tag pill.
+                let tag_text = if tag.trim().is_empty() { "NEWS".to_string() } else { tag.to_uppercase() };
+                let tag_font = FontId::proportional(8.2);
+                let tag_w = cx_text_width(&painter, &tag_text, &tag_font) + 16.0;
+                let tag_rect = Rect::from_min_size(
+                    egui::pos2(cr.left() + 12.0, cr.top() + 12.0),
+                    Vec2::new(tag_w, 20.0),
                 );
-                painter.add(beam);
-                let beam2 = egui::Shape::convex_polygon(
-                    vec![
-                        egui::pos2(cr.left() + cw * 0.64, cr.top()),
-                        egui::pos2(cr.left() + cw * 0.72, cr.top()),
-                        egui::pos2(cr.left() + cw * 0.48, cr.bottom()),
-                        egui::pos2(cr.left() + cw * 0.40, cr.bottom()),
-                    ],
-                    alpha(V_LIGHT, 26),
-                    Stroke::NONE,
+                painter.rect_filled(tag_rect, Rounding::same(6.0), Color32::from_rgba_unmultiplied(139, 92, 246, 220));
+                painter.text(
+                    tag_rect.center(),
+                    Align2::CENTER_CENTER,
+                    &tag_text,
+                    tag_font,
+                    Color32::WHITE,
                 );
-                painter.add(beam2);
-                radial_glow(
-                    &painter,
-                    egui::pos2(cr.left() + cw * 0.24, cr.top() + news_card_h * 0.25),
-                    news_card_h * 0.5,
-                    V_MAIN,
-                    70,
+                let tf = display_font(11.4);
+                let sf = FontId::proportional(9.4);
+                painter.text(
+                    egui::pos2(cr.left() + 14.0, cr.bottom() - 32.0),
+                    Align2::LEFT_CENTER,
+                    cx_truncate(&painter, &title, &tf, cw - 28.0),
+                    tf,
+                    Color32::WHITE,
                 );
-                for (sx, sy, ss) in [
-                    (0.10, 0.22, 3.0),
-                    (0.90, 0.18, 2.4),
-                    (0.82, 0.62, 2.0),
-                    (0.14, 0.68, 1.8),
-                ] {
-                    paint_sparkle(
-                        &painter,
-                        egui::pos2(cr.left() + cw * sx, cr.top() + news_card_h * sy),
-                        ss,
-                        alpha(Color32::WHITE, 200),
+                if !subtitle.is_empty() {
+                    painter.text(
+                        egui::pos2(cr.left() + 14.0, cr.bottom() - 15.0),
+                        Align2::LEFT_CENTER,
+                        cx_truncate(&painter, &subtitle, &sf, cw - 28.0),
+                        sf,
+                        Color32::from_rgb(198, 192, 216),
                     );
                 }
-                let big = (news_card_h * 0.30).clamp(20.0, 34.0);
-                let center_y = cr.center().y - 2.0;
-                cx_outline(
-                    &painter,
-                    egui::pos2(cr.center().x, center_y - big * 0.52),
-                    Align2::CENTER_CENTER,
-                    "OPEN",
-                    display_font(big),
-                    Color32::WHITE,
-                    1.0,
-                );
-                cx_outline(
-                    &painter,
-                    egui::pos2(cr.center().x, center_y + big * 0.52),
-                    Align2::CENTER_CENTER,
-                    "BETA",
-                    display_font(big),
-                    V_LIGHT,
-                    1.0,
-                );
-                painter.text(
-                    egui::pos2(cr.center().x, cr.bottom() - 15.0),
-                    Align2::CENTER_CENTER,
-                    "stay tuned",
-                    FontId::proportional(9.6),
-                    Color32::from_rgb(214, 206, 236),
-                );
                 painter.rect_stroke(
                     cr,
                     Rounding::same(14.0),
-                    Stroke::new(1.0, cx_mix(alpha(Color32::WHITE, 16), alpha(V_LIGHT, 150), hov)),
+                    Stroke::new(
+                        1.0,
+                        cx_mix(alpha(Color32::WHITE, 18), alpha(V_MAIN, 170), hov),
+                    ),
                 );
             } else {
-                // Skeleton placeholder card until the news are provided.
-                painter.rect_filled(cr, Rounding::same(14.0), cx_mix(OBS_CARD, Color32::from_rgb(22, 22, 28), hov));
+                // Empty placeholder card (until the website has news).
+                painter.rect_filled(
+                    cr,
+                    Rounding::same(14.0),
+                    cx_mix(OBS_CARD, Color32::from_rgb(30, 22, 48), hov),
+                );
                 let img_h = news_card_h * 0.56;
                 let img_rect = Rect::from_min_max(
                     cr.left_top() + Vec2::new(1.0, 1.0),
                     egui::pos2(cr.right() - 1.0, cr.top() + img_h),
                 );
-                painter.rect_filled(img_rect, Rounding { nw: 13.0, ne: 13.0, sw: 0.0, se: 0.0 }, OBS_SKEL);
+                painter.rect_filled(
+                    img_rect,
+                    Rounding { nw: 13.0, ne: 13.0, sw: 0.0, se: 0.0 },
+                    cx_mix(OBS_SKEL, Color32::from_rgb(38, 28, 60), hov),
+                );
                 // Shimmer sweep on the image header.
                 let sweep = ((self.time * 0.55 + i as f32 * 0.4) % 1.6) / 1.6;
                 if sweep < 1.0 {
@@ -2261,7 +2261,10 @@ impl App {
                     ));
                 }
                 painter.line_segment(
-                    [egui::pos2(cr.left() + 1.0, cr.top() + img_h), egui::pos2(cr.right() - 1.0, cr.top() + img_h)],
+                    [
+                        egui::pos2(cr.left() + 1.0, cr.top() + img_h),
+                        egui::pos2(cr.right() - 1.0, cr.top() + img_h),
+                    ],
                     Stroke::new(1.0, alpha(Color32::WHITE, 12)),
                 );
                 let bar_x = cr.left() + 16.0;
@@ -2270,7 +2273,7 @@ impl App {
                     painter.rect_filled(
                         Rect::from_min_size(egui::pos2(bar_x, y), Vec2::new(w, 8.0)),
                         Rounding::same(4.0),
-                        Color32::from_rgb(32, 32, 38),
+                        Color32::from_rgb(40, 31, 60),
                     );
                 };
                 bar((cw - 32.0) * (0.72 + 0.05 * hov), bars_top);
@@ -2380,7 +2383,7 @@ impl App {
             Rounding::same(12.0),
             alpha(Color32::BLACK, 100),
         );
-        painter.rect_filled(menu, Rounding::same(12.0), Color32::from_rgb(20, 20, 25));
+        painter.rect_filled(menu, Rounding::same(12.0), Color32::from_rgb(24, 18, 38));
         painter.rect_stroke(
             menu,
             Rounding::same(12.0),
