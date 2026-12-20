@@ -36,7 +36,7 @@ Section "Noxil Client" SecMain
   CreateShortcut "$SMPROGRAMS\Noxil Client\Uninstall.lnk" "$INSTDIR\Uninstall.exe"
 
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NoxilClient" "DisplayName" "Noxil Client"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NoxilClient" "DisplayVersion" "0.1.14"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NoxilClient" "DisplayVersion" "0.1.15"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NoxilClient" "Publisher" "Noxil"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NoxilClient" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\NoxilClient" "UninstallString" "$INSTDIR\Uninstall.exe"

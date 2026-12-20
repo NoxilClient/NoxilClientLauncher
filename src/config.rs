@@ -40,6 +40,12 @@ pub struct Config {
     pub background_zoom: f32,
     /// Winter reskin: snow, frost and festive colours.
     pub christmas_theme: bool,
+    /// Accent theme index (0 Blue, 1 Sunrise, 2 Emerald, 3 Mono, 4 Crimson, 5 Violet).
+    #[serde(default)]
+    pub accent_theme: u8,
+    /// One-time swap of the old theme order (0 Violet / 5 Mono -> 0 Mono / 5 Violet).
+    #[serde(default)]
+    pub accent_theme_migrated: bool,
     /// Opt-in to the beta channel from the launcher header.
     pub beta_channel: bool,
     /// Show the launcher and the running game on the Discord profile.
@@ -104,6 +110,8 @@ impl Default for Config {
             background_focus_y: 0.5,
             background_zoom: 1.0,
             christmas_theme: false,
+            accent_theme: 0,
+            accent_theme_migrated: true,
             beta_channel: false,
             discord_rpc: true,
             notify_friend_follows: true,

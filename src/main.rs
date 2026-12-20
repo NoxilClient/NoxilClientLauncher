@@ -56,40 +56,65 @@ fn theme_pick(standard: Color32, winter: Color32) -> Color32 {
 }
 
 fn theme_bg() -> Color32 {
-    Color32::from_rgb(12, 8, 22)
+    Color32::from_rgb(10, 10, 13)
 }
 fn theme_sidebar() -> Color32 {
-    Color32::from_rgb(16, 11, 28)
+    Color32::from_rgb(14, 14, 18)
 }
 fn theme_card() -> Color32 {
-    Color32::from_rgb(23, 17, 37)
+    Color32::from_rgb(24, 24, 29)
 }
 fn theme_card_hover() -> Color32 {
-    Color32::from_rgb(33, 23, 55)
+    lerp_color(Color32::from_rgb(34, 34, 40), theme_violet(), 0.10)
 }
 fn theme_line() -> Color32 {
-    Color32::from_rgba_unmultiplied(200, 180, 255, 20)
+    Color32::from_rgba_unmultiplied(255, 255, 255, 22)
 }
 fn theme_text() -> Color32 {
     Color32::from_rgb(244, 242, 250)
 }
 fn theme_muted() -> Color32 {
-    Color32::from_rgb(170, 162, 192)
+    Color32::from_rgb(172, 172, 180)
 }
 fn theme_dim() -> Color32 {
-    Color32::from_rgb(122, 114, 148)
+    Color32::from_rgb(124, 124, 134)
 }
+/// Selectable accent themes. 0 = Blue (default), 1 = Sunrise, 2 = Emerald,
+/// 3 = Ocean, 4 = Crimson, 5 = Mono.
+static ACCENT_THEME: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub fn set_accent_theme(index: u8) {
+    ACCENT_THEME.store(index.min(5), Ordering::Relaxed);
+}
+
+pub fn accent_theme_index() -> u8 {
+    ACCENT_THEME.load(Ordering::Relaxed)
+}
+
+pub const ACCENT_THEME_NAMES: [&str; 6] = ["Blue", "Sunrise", "Emerald", "Mono", "Crimson", "Violet"];
+
+fn accent_pair(index: u8) -> (Color32, Color32) {
+    match index {
+        1 => (Color32::from_rgb(245, 158, 11), Color32::from_rgb(251, 191, 36)),
+        2 => (Color32::from_rgb(16, 185, 129), Color32::from_rgb(52, 211, 153)),
+        3 => (Color32::from_rgb(112, 116, 128), Color32::from_rgb(158, 162, 174)),
+        4 => (Color32::from_rgb(239, 68, 68), Color32::from_rgb(248, 113, 113)),
+        5 => (Color32::from_rgb(139, 92, 246), Color32::from_rgb(168, 85, 247)),
+        _ => (Color32::from_rgb(34, 116, 242), Color32::from_rgb(78, 152, 255)),
+    }
+}
+
 /// The one accent of the shell: the lit icon in the rail.
 fn theme_accent() -> Color32 {
-    Color32::from_rgb(139, 92, 246)
+    accent_pair(accent_theme_index()).0
 }
-/// The vivid violet used for selection and primary actions.
+/// The vivid accent used for selection and primary actions.
 fn theme_violet() -> Color32 {
-    Color32::from_rgb(139, 92, 246)
+    accent_pair(accent_theme_index()).0
 }
-/// Lighter violet for hover, outlines and glows.
+/// Lighter accent for hover, outlines and glows.
 fn theme_violet_light() -> Color32 {
-    Color32::from_rgb(168, 85, 247)
+    accent_pair(accent_theme_index()).1
 }
 
 /// The part of a picture that fills a rect without stretching it: the picture
@@ -563,7 +588,7 @@ fn draw_christmas_flight(painter: &egui::Painter, card: Rect, flight: f32, veil:
         painter,
         egui::pos2(x - 40.0, y - 20.0),
         230.0,
-        Color32::from_rgb(176, 148, 255),
+        theme_violet_light(),
         (48.0 * appear) as u8,
     );
 
@@ -582,7 +607,7 @@ fn draw_christmas_flight(painter: &egui::Painter, card: Rect, flight: f32, veil:
             painter,
             p,
             13.0 + i as f32 * 1.1,
-            Color32::from_rgb(206, 186, 255),
+            theme_violet_light(),
             (fade * 26.0) as u8,
         );
         paint_sparkle(
@@ -2283,6 +2308,62 @@ struct SiteNews {
     tag: String,
 }
 
+/// Strip HTML tags and decode the common entities, collapsing whitespace.
+fn news_clean(fragment: &str) -> String {
+    let mut out = String::new();
+    let mut in_tag = false;
+    for ch in fragment.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    for (entity, replacement) in [
+        ("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""),
+        ("&#39;", "'"), ("&apos;", "'"), ("&nbsp;", " "), ("&rsquo;", "'"),
+        ("&lsquo;", "'"), ("&ldquo;", "\""), ("&rdquo;", "\""), ("&mdash;", "-"),
+        ("&ndash;", "-"), ("&hellip;", "..."),
+    ] {
+        out = out.replace(entity, replacement);
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Parse the news cards from the Noxil website's #news section.
+fn news_parse_site(html: &str) -> Vec<SiteNews> {
+    let mut items = Vec::new();
+    let mut rest = html;
+    while let Some(start) = rest.find("<article class=\"news-card") {
+        let block = &rest[start..];
+        let end = block.find("</article>").map(|i| i + 10).unwrap_or(block.len());
+        let card = &block[..end];
+        rest = &block[end..];
+
+        let pick = |open: &str, close: &str| -> String {
+            let Some(a) = card.find(open) else { return String::new(); };
+            let inner = &card[a + open.len()..];
+            let Some(b) = inner.find(close) else { return String::new(); };
+            news_clean(&inner[..b])
+        };
+        let title = pick("<h3", "</h3>");
+        if title.is_empty() {
+            continue;
+        }
+        let mut subtitle = pick("<p", "</p>");
+        let tag = pick("<span class=\"news-pill", "</span>");
+        if tag.is_empty() && !subtitle.is_empty() {
+            subtitle.truncate(subtitle.len().min(180));
+        }
+        items.push(SiteNews { title, subtitle, tag: if tag.is_empty() { "NEWS".to_string() } else { tag } });
+        if items.len() >= 6 {
+            break;
+        }
+    }
+    items
+}
+
 enum Msg {
     BackgroundPicked(std::path::PathBuf),
     BackgroundVideoDecoded(std::path::PathBuf, Vec<Vec<u8>>),
@@ -3436,6 +3517,7 @@ struct App {
     campfire_anim: f32,
     fire_frames: Vec<egui::TextureHandle>,
     bg: Option<egui::TextureHandle>,
+    bg_blur: Option<egui::TextureHandle>,
     bg_size: Vec2,
     background: Background,
     bg_dialog_open: Arc<AtomicBool>,
@@ -3488,6 +3570,12 @@ struct App {
     instance_picker: bool,
     /// The skin editor: open flag, canvas and the loaded base texture.
     skin_editor_open: bool,
+    /// Cosmetics page tab: 0 = Client, 1 = Community.
+    looks_tab: u8,
+    /// Edition switch in the top bar: 0 = Java, 1 = Bedrock.
+    edition: u8,
+    /// "More" dropdown in the top bar.
+    more_menu_open: bool,
     skin_editor: skinedit::SkinEditor,
     /// The profiles found on the disk, and which ones the player picked.
     import_open: bool,
@@ -3651,8 +3739,18 @@ impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let pending_drops: Arc<Mutex<Vec<PathBuf>>> = Arc::new(Mutex::new(Vec::new()));
         install_fonts(&cc.egui_ctx);
-        let config = config::Config::load();
+        let mut config = config::Config::load();
+        if !config.accent_theme_migrated {
+            config.accent_theme = match config.accent_theme {
+                0 => 5,
+                5 => 0,
+                other => other,
+            };
+            config.accent_theme_migrated = true;
+            config.save();
+        }
         set_christmas(config.christmas_theme);
+        set_accent_theme(config.accent_theme);
         style(&cc.egui_ctx);
         let mut instances = instance::list_instances();
         if instances.is_empty() {
@@ -3820,6 +3918,24 @@ impl App {
                     .load_texture("noxil-night", color, egui::TextureOptions::LINEAR),
             );
         }
+        // Pre-blurred copy of the same backdrop for the frosted-glass rail.
+        let mut bg_blur = None;
+        if let Ok(image) = image::load_from_memory(include_bytes!("../assets/background_blur.jpg")) {
+            let rgba = image.to_rgba8();
+            let (w, h) = rgba.dimensions();
+            let pixels = rgba
+                .pixels()
+                .map(|p| Color32::from_rgba_unmultiplied(p[0], p[1], p[2], p[3]))
+                .collect();
+            let color = egui::ColorImage {
+                size: [w as usize, h as usize],
+                pixels,
+            };
+            bg_blur = Some(
+                cc.egui_ctx
+                    .load_texture("noxil-night-blur", color, egui::TextureOptions::LINEAR),
+            );
+        }
         // The Noxil mark, painted from the very picture the taskbar shows.
         let lang = i18n::Lang::from_code(&config.language);
         let logo = square_image(include_bytes!("../assets/noxil-launcher.png"), 128).map(|image| {
@@ -3895,6 +4011,7 @@ impl App {
             glow: Some(glow),
             log_tex: Some(log_tex),
             bg,
+            bg_blur,
             bg_size,
             background,
             bg_dialog_open: Arc::new(AtomicBool::new(false)),
@@ -3980,6 +4097,9 @@ impl App {
             config_open: false,
             instance_picker: false,
             skin_editor_open: false,
+            looks_tab: if std::env::var("NOXIL_LOOKS_TAB").map(|v| v == "community").unwrap_or(false) { 1 } else { 0 },
+            edition: if std::env::var("NOXIL_EDITION").map(|v| v == "bedrock").unwrap_or(false) { 1 } else { 0 },
+            more_menu_open: false,
             skin_editor: skinedit::SkinEditor::default(),
             import_open: false,
             import_found: Vec::new(),
@@ -6428,7 +6548,7 @@ impl App {
         // Every page uses the same opaque violet canvas. Wallpapers stay in
         // the Home hero instead of leaking through controls or secondary UI.
         let color = if self.page == Page::Home {
-            Color32::from_rgb(29, 14, 48)
+            Color32::from_rgb(26, 26, 32)
         } else {
             Color32::from_rgb(20, 12, 32)
         };
@@ -6919,7 +7039,7 @@ impl App {
 
     fn glossy_shell(&mut self, ui: &mut egui::Ui, rect: Rect) {
         let painter = ui.painter().with_clip_rect(rect);
-        painter.rect_filled(rect, Rounding::ZERO, Color32::from_rgb(9, 6, 18));
+        painter.rect_filled(rect, Rounding::ZERO, Color32::from_rgb(8, 8, 12));
         if let Some(texture) = self.background.texture() {
             let uv = cover_uv_focus(
                 texture.size(),
@@ -6934,19 +7054,19 @@ impl App {
             painter.rect_filled(
                 rect,
                 Rounding::ZERO,
-                alpha(Color32::from_rgb(9, 6, 18), 218),
+                alpha(Color32::from_rgb(8, 8, 12), 218),
             );
         }
         // Soft radial-like pools of light under the glass workspace.
         painter.circle_filled(
             rect.left_bottom() + Vec2::new(170.0, -120.0),
             260.0,
-            alpha(Color32::from_rgb(91, 43, 173), 13),
+            alpha(theme_violet(), 13),
         );
         painter.circle_filled(
             rect.right_bottom() + Vec2::new(-180.0, -100.0),
             230.0,
-            alpha(Color32::from_rgb(63, 66, 203), 12),
+            alpha(Color32::from_rgb(70, 74, 92), 12),
         );
         let top = rect.top() + 62.0;
         let bottom = rect.bottom() - 14.0;
@@ -6976,7 +7096,7 @@ impl App {
             painter.rect_stroke(
                 panel,
                 Rounding::same(18.0),
-                Stroke::new(1.0, alpha(Color32::from_rgb(190, 165, 255), 78)),
+                Stroke::new(1.0, alpha(theme_violet_light(), 78)),
             );
             painter.rect_stroke(
                 panel.shrink(2.0),
@@ -7303,7 +7423,7 @@ impl App {
         ui.set_min_height(ui.available_height());
         let hero_h = (ui.available_height() - 104.0).max(300.0);
         egui::Frame::none()
-            .fill(Color32::from_rgba_unmultiplied(19, 12, 32, 205))
+            .fill(Color32::from_rgba_unmultiplied(22, 22, 28, 225))
             .rounding(Rounding::same(22.0))
             .stroke(Stroke::new(1.0, alpha(theme_violet_light(), 62)))
             .inner_margin(egui::Margin::same(16.0))
@@ -7448,7 +7568,7 @@ impl App {
         ui.add_space(12.0);
         let discord_status = self.discord.status();
         egui::Frame::none()
-            .fill(Color32::from_rgba_unmultiplied(30, 20, 49, 230))
+            .fill(Color32::from_rgba_unmultiplied(26, 26, 32, 230))
             .rounding(Rounding::same(16.0))
             .stroke(Stroke::new(1.0, alpha(theme_violet_light(), 54)))
             .inner_margin(egui::Margin::symmetric(16.0, 10.0))
@@ -7457,7 +7577,7 @@ impl App {
                     ui.label(
                         RichText::new("◉")
                             .size(22.0)
-                            .color(Color32::from_rgb(110, 120, 255)),
+                            .color(Color32::from_rgb(140, 144, 156)),
                     );
                     ui.vertical(|ui| {
                         ui.label(RichText::new("Discord").strong().color(theme_text()));
@@ -7736,9 +7856,9 @@ impl App {
                             egui::pos2(rect.right(), rect.top() + 70.0),
                         );
                         let tint = [
-                            Color32::from_rgb(112, 76, 180),
+                            theme_violet(),
                             Color32::from_rgb(81, 168, 98),
-                            Color32::from_rgb(158, 102, 204),
+                            theme_violet_light(),
                             Color32::from_rgb(70, 82, 106),
                         ][hit.name.bytes().next().unwrap_or(0) as usize % 4];
                         p.rect_filled(banner, Rounding::same(12.0), tint);
@@ -7880,7 +8000,7 @@ impl App {
                         vertical_gradient(
                             p,
                             pr,
-                            Color32::from_rgb(52, 35, 86),
+                            Color32::from_rgb(38, 38, 46),
                             Color32::from_rgb(16, 10, 27),
                         );
                     }
@@ -8130,7 +8250,7 @@ impl App {
                             vertical_gradient(
                                 p,
                                 r,
-                                Color32::from_rgb(44, 29, 72),
+                                Color32::from_rgb(34, 34, 42),
                                 Color32::from_rgb(12, 8, 22),
                             );
                         }
@@ -8654,7 +8774,7 @@ impl App {
                 (rect.top() + 315.0).min(rect.bottom() - 160.0),
             ),
         );
-        painter.rect_filled(hero, Rounding::same(15.0), Color32::from_rgb(44, 24, 72));
+        painter.rect_filled(hero, Rounding::same(15.0), Color32::from_rgb(34, 34, 42));
         if let Some(texture) = self.background.texture() {
             let uv = cover_uv_focus(
                 texture.size(),
@@ -8707,7 +8827,7 @@ impl App {
                 self.mods_of(&inst)
             ),
             FontId::proportional(10.5),
-            Color32::from_rgb(221, 211, 238),
+            Color32::from_rgb(236, 236, 242),
         );
         let busy = self.launching.load(Ordering::Relaxed) || self.fast_busy;
         let running = self.game_alive();
@@ -8981,7 +9101,7 @@ impl App {
 
         // The window itself is transparent, so the wallpaper is painted with
         // rounded corners rather than clipped by a square framebuffer.
-        painter.rect_filled(rect, Rounding::same(corner), Color32::from_rgb(8, 5, 16));
+        painter.rect_filled(rect, Rounding::same(corner), Color32::from_rgb(7, 7, 11));
         if let Some(texture) = self.background.texture() {
             let uv = cover_uv_focus(
                 texture.size(),
@@ -9000,7 +9120,7 @@ impl App {
         painter.rect_filled(
             rect,
             Rounding::same(corner),
-            alpha(Color32::from_rgb(22, 10, 44), 20),
+            alpha(Color32::from_rgb(28, 28, 36), 20),
         );
 
         // Vignettes: a soft top band for the floating header, quiet side
@@ -9059,7 +9179,7 @@ impl App {
             &painter,
             egui::pos2(rect.left() + 260.0, rect.bottom() - 130.0),
             300.0,
-            Color32::from_rgb(139, 92, 246),
+            theme_violet(),
             34,
         );
 
@@ -9089,7 +9209,7 @@ impl App {
             painter.rect_stroke(
                 panel,
                 Rounding::same(18.0),
-                Stroke::new(1.0, alpha(Color32::from_rgb(167, 139, 250), 70)),
+                Stroke::new(1.0, alpha(theme_violet_light(), 70)),
             );
             painter.line_segment(
                 [
@@ -9122,7 +9242,7 @@ impl App {
                 header.top() + 2.0,
                 eyebrow,
                 display_font(9.0),
-                Color32::from_rgb(167, 139, 250),
+                theme_violet_light(),
                 1.3,
             );
             paint_display_text(
@@ -9167,8 +9287,8 @@ impl App {
                 chip,
                 Rounding::same(10.0),
                 lerp_color(
-                    Color32::from_rgba_unmultiplied(124, 58, 237, 56),
-                    Color32::from_rgba_unmultiplied(139, 92, 246, 120),
+                    alpha(theme_violet(), 56),
+                    alpha(theme_violet(), 120),
                     chip_hover,
                 ),
             );
@@ -9177,7 +9297,7 @@ impl App {
                 Rounding::same(10.0),
                 Stroke::new(
                     1.0,
-                    alpha(Color32::from_rgb(167, 139, 250), 76 + (chip_hover * 60.0) as u8),
+                    alpha(theme_violet_light(), 76 + (chip_hover * 60.0) as u8),
                 ),
             );
             painter.text(
@@ -9232,7 +9352,7 @@ impl App {
             painter.rect_filled(
                 rect,
                 Rounding::same(corner),
-                alpha(Color32::from_rgb(8, 5, 16), (fade * 110.0) as u8),
+                alpha(Color32::from_rgb(7, 7, 11), (fade * 110.0) as u8),
             );
         }
     }
@@ -9253,7 +9373,7 @@ impl App {
 
         // Bright geometric violet mark + clean white wordmark.
         let mark = egui::pos2(bar.left() + 24.0, center_y);
-        radial_glow(&painter, mark, 36.0, Color32::from_rgb(139, 92, 246), 92);
+        radial_glow(&painter, mark, 36.0, theme_violet(), 92);
         let diamond = [
             mark + Vec2::new(0.0, -13.0),
             mark + Vec2::new(13.0, 0.0),
@@ -9262,8 +9382,8 @@ impl App {
         ];
         painter.add(egui::Shape::convex_polygon(
             diamond.to_vec(),
-            Color32::from_rgb(139, 92, 246),
-            Stroke::new(1.2, alpha(Color32::from_rgb(196, 181, 253), 210)),
+            theme_violet(),
+            Stroke::new(1.2, alpha(theme_violet_light(), 210)),
         ));
         let inner_diamond = [
             mark + Vec2::new(0.0, -6.5),
@@ -9273,7 +9393,7 @@ impl App {
         ];
         painter.add(egui::Shape::convex_polygon(
             inner_diamond.to_vec(),
-            Color32::from_rgb(26, 13, 52),
+            Color32::from_rgb(24, 24, 30),
             Stroke::NONE,
         ));
         painter.circle_filled(mark, 2.3, Color32::WHITE);
@@ -9306,7 +9426,7 @@ impl App {
             pill,
             22.0,
             Color32::from_rgba_unmultiplied(15, 10, 28, 184),
-            alpha(Color32::from_rgb(167, 139, 250), 56),
+            alpha(theme_violet_light(), 56),
             false,
         );
         let cells_x = pill.left() + 6.0;
@@ -9325,8 +9445,8 @@ impl App {
                 &painter,
                 slide,
                 17.0,
-                alpha(Color32::from_rgb(124, 58, 237), (250.0 * nav_vis) as u8),
-                alpha(Color32::from_rgb(139, 92, 246), (250.0 * nav_vis) as u8),
+                alpha(theme_violet(), (250.0 * nav_vis) as u8),
+                alpha(theme_violet(), (250.0 * nav_vis) as u8),
                 true,
             );
             painter.rect_stroke(
@@ -9334,7 +9454,7 @@ impl App {
                 Rounding::same(17.0),
                 Stroke::new(
                     1.0,
-                    alpha(Color32::from_rgb(196, 181, 253), (96.0 * nav_vis) as u8),
+                    alpha(theme_violet_light(), (96.0 * nav_vis) as u8),
                 ),
             );
         }
@@ -9424,8 +9544,8 @@ impl App {
                 &painter,
                 more,
                 10.0,
-                alpha(Color32::from_rgb(124, 58, 237), (240.0 * more_lit) as u8),
-                alpha(Color32::from_rgb(139, 92, 246), (240.0 * more_lit) as u8),
+                alpha(theme_violet(), (240.0 * more_lit) as u8),
+                alpha(theme_violet(), (240.0 * more_lit) as u8),
                 true,
             );
         } else if more_hover > 0.01 {
@@ -9464,7 +9584,7 @@ impl App {
             window,
             18.0,
             Color32::from_rgba_unmultiplied(15, 10, 28, 184),
-            alpha(Color32::from_rgb(167, 139, 250), 46),
+            alpha(theme_violet_light(), 46),
             false,
         );
         let btn_w = 34.0;
@@ -9588,7 +9708,7 @@ impl App {
                 egui::pos2(x, y),
                 0.8 + particle.size * 0.55,
                 alpha(
-                    Color32::from_rgb(208, 196, 255),
+                    Color32::from_rgb(236, 236, 242),
                     (twinkle * 58.0) as u8,
                 ),
             );
@@ -9660,7 +9780,7 @@ impl App {
             &painter,
             egui::pos2(left + noxil_w * 0.5, title_top + title_h * 0.56),
             noxil_w * 0.66,
-            Color32::from_rgb(139, 92, 246),
+            theme_violet(),
             58,
         );
         for (dx, dy) in [(3.0, 6.0)] {
@@ -9670,7 +9790,7 @@ impl App {
                 title_top + dy,
                 "NOXIL",
                 font.clone(),
-                alpha(Color32::from_rgb(5, 2, 12), 150),
+                alpha(Color32::from_rgb(5, 5, 8), 150),
                 tracking,
             );
             paint_display_text(
@@ -9679,7 +9799,7 @@ impl App {
                 title_top + dy,
                 "CLIENT",
                 font.clone(),
-                alpha(Color32::from_rgb(5, 2, 12), 150),
+                alpha(Color32::from_rgb(5, 5, 8), 150),
                 tracking,
             );
         }
@@ -9690,7 +9810,7 @@ impl App {
                 title_top + dy,
                 "NOXIL",
                 font.clone(),
-                alpha(Color32::from_rgb(139, 92, 246), 70),
+                alpha(theme_violet(), 70),
                 tracking,
             );
         }
@@ -9700,7 +9820,7 @@ impl App {
             title_top,
             "NOXIL",
             font.clone(),
-            Color32::from_rgb(167, 139, 250),
+            theme_violet_light(),
             tracking,
         );
         paint_display_text(
@@ -9719,7 +9839,7 @@ impl App {
             Align2::LEFT_TOP,
             subtitle,
             sub_font.clone(),
-            alpha(Color32::from_rgb(5, 2, 12), 170),
+            alpha(Color32::from_rgb(5, 5, 8), 170),
         );
         painter.text(
             egui::pos2(left, subtitle_top + 1.0),
@@ -9752,7 +9872,7 @@ impl App {
         let (from, to) = if running {
             (
                 lerp_color(
-                    Color32::from_rgb(124, 58, 237),
+                    theme_violet(),
                     Color32::from_rgb(185, 28, 28),
                     0.75,
                 ),
@@ -9760,19 +9880,19 @@ impl App {
             )
         } else if busy {
             (
-                Color32::from_rgb(91, 49, 168),
-                Color32::from_rgb(124, 79, 201),
+                Color32::from_rgb(70, 70, 82),
+                Color32::from_rgb(104, 104, 118),
             )
         } else {
             (
                 lerp_color(
-                    Color32::from_rgb(124, 58, 237),
-                    Color32::from_rgb(136, 66, 246),
+                    theme_violet(),
+                    Color32::from_rgb(132, 132, 148),
                     hovered,
                 ),
                 lerp_color(
-                    Color32::from_rgb(147, 51, 234),
-                    Color32::from_rgb(162, 74, 246),
+                    theme_violet(),
+                    Color32::from_rgb(150, 150, 166),
                     hovered,
                 ),
             )
@@ -9784,7 +9904,7 @@ impl App {
                 launch.expand(grow),
                 Rounding::same(14.0 + grow),
                 alpha(
-                    Color32::from_rgb(139, 92, 246),
+                    theme_violet(),
                     (opacity * glow_strength * pulse) as u8,
                 ),
             );
@@ -9810,7 +9930,7 @@ impl App {
         painter.rect_stroke(
             launch_rect,
             Rounding::same(14.0),
-            Stroke::new(1.0, alpha(Color32::from_rgb(196, 181, 253), 96)),
+            Stroke::new(1.0, alpha(theme_violet_light(), 96)),
         );
         let label = if running {
             "STOP GAME".to_string()
@@ -9869,8 +9989,8 @@ impl App {
 
         // Version dropdown, wired to the real instance list.
         let control_tint = Color32::from_rgba_unmultiplied(15, 10, 28, 184);
-        let control_tint_hover = Color32::from_rgba_unmultiplied(30, 20, 56, 200);
-        let control_border = alpha(Color32::from_rgb(167, 139, 250), 58);
+        let control_tint_hover = Color32::from_rgba_unmultiplied(24, 24, 30, 215);
+        let control_border = alpha(theme_violet_light(), 58);
         let version = Rect::from_min_size(
             egui::pos2(launch.right() + gap, controls.top()),
             Vec2::new(version_w, controls_h),
@@ -9975,7 +10095,7 @@ impl App {
             Rounding::same(9.0),
             lerp_color(
                 Color32::from_rgba_unmultiplied(255, 255, 255, 32),
-                Color32::from_rgb(139, 92, 246),
+                theme_violet(),
                 toggle_t,
             ),
         );
@@ -9986,7 +10106,7 @@ impl App {
                 1.0,
                 lerp_color(
                     Color32::from_rgba_unmultiplied(255, 255, 255, 40),
-                    Color32::from_rgb(196, 181, 253),
+                    theme_violet_light(),
                     toggle_t,
                 ),
             ),
@@ -10042,14 +10162,14 @@ impl App {
             &painter,
             slider,
             10.0,
-            Color32::from_rgb(124, 58, 237),
-            Color32::from_rgb(147, 72, 240),
+            theme_violet(),
+            Color32::from_rgb(132, 132, 148),
             true,
         );
         painter.rect_stroke(
             slider,
             Rounding::same(10.0),
-            Stroke::new(1.0, alpha(Color32::from_rgb(196, 181, 253), 80)),
+            Stroke::new(1.0, alpha(theme_violet_light(), 80)),
         );
         for (index, label) in ["Standard", "Custom"].iter().enumerate() {
             let cell = Rect::from_min_size(
@@ -10116,13 +10236,13 @@ impl App {
     fn cinematic_supported_card_legacy(&mut self, ui: &mut egui::Ui, card: Rect) {
         let full = ui.max_rect();
         let painter = ui.painter().with_clip_rect(card);
-        let violet = Color32::from_rgb(167, 139, 250);
+        let violet = theme_violet_light();
         self.frost_glass(
             &ui.painter().with_clip_rect(full),
             full,
             card,
             16.0,
-            Color32::from_rgba_unmultiplied(16, 11, 30, 199),
+            Color32::from_rgba_unmultiplied(18, 18, 23, 215),
             alpha(violet, 64),
             true,
         );
@@ -10182,7 +10302,7 @@ impl App {
             Align2::CENTER_CENTER,
             &range,
             FontId::proportional(9.5),
-            Color32::from_rgb(232, 224, 250),
+            Color32::from_rgb(240, 240, 246),
         );
 
         // Loader tabs with a sliding violet pill.
@@ -10216,14 +10336,14 @@ impl App {
             &tab_painter,
             slider,
             9.0,
-            Color32::from_rgb(124, 58, 237),
-            Color32::from_rgb(139, 92, 246),
+            theme_violet(),
+            theme_violet(),
             true,
         );
         tab_painter.rect_stroke(
             slider,
             Rounding::same(9.0),
-            Stroke::new(1.0, alpha(Color32::from_rgb(196, 181, 253), 86)),
+            Stroke::new(1.0, alpha(theme_violet_light(), 86)),
         );
         for (index, label) in ["Fabric", "Forge / Vanilla"].iter().enumerate() {
             let cell = Rect::from_min_size(
@@ -10281,7 +10401,7 @@ impl App {
             painter.circle_filled(
                 egui::pos2(cx, cy),
                 9.5,
-                alpha(Color32::from_rgb(139, 92, 246), 42),
+                alpha(theme_violet(), 42),
             );
             painter.circle_stroke(
                 egui::pos2(cx, cy),
@@ -10290,11 +10410,11 @@ impl App {
             );
             painter.line_segment(
                 [egui::pos2(cx - 4.0, cy + 0.3), egui::pos2(cx - 1.0, cy + 3.4)],
-                Stroke::new(1.7, Color32::from_rgb(196, 181, 253)),
+                Stroke::new(1.7, theme_violet_light()),
             );
             painter.line_segment(
                 [egui::pos2(cx - 1.0, cy + 3.4), egui::pos2(cx + 4.4, cy - 3.2)],
-                Stroke::new(1.7, Color32::from_rgb(196, 181, 253)),
+                Stroke::new(1.7, theme_violet_light()),
             );
             painter.text(
                 egui::pos2(cx + 19.0, cy + 0.5),
@@ -10389,40 +10509,72 @@ impl App {
             painter.rect_filled(
                 rect,
                 Rounding::same(16.0),
-                Color32::from_rgba_unmultiplied(6, 4, 12, 150),
+                Color32::from_rgba_unmultiplied(5, 5, 8, 200),
             );
-            egui::Frame::none()
-                .inner_margin(egui::Margin::symmetric(24.0, 36.0))
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    let h = ui.available_height().max(120.0);
-                    if self.instance_picker {
-                        self.overlay_instances(ui);
-                    } else {
-                        egui::ScrollArea::vertical()
-                            .id_salt("cine-overlay-scroll")
-                            .max_height(h)
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| {
-                                ui.set_width(ui.available_width());
-                                if self.config_open {
-                                    self.overlay_configure(ui);
-                                } else if self.login_open {
-                                    self.overlay_sign_in(ui);
-                                } else if self.import_open {
-                                    self.overlay_import(ui);
-                                } else if self.skin_editor_open {
-                                    self.overlay_skin_editor(ui);
-                                } else if self.pack_open {
-                                    self.overlay_pack(ui);
-                                } else if self.accounts_open {
-                                    self.overlay_accounts(ui);
-                                } else {
-                                    self.overlay_invite(ui);
-                                }
-                            });
-                    }
-                });
+            // Solid sheet behind every overlay, so nothing shows through it.
+            let panel_w: f32 = if self.accounts_open {
+                620.0
+            } else if self.skin_editor_open || self.config_open || self.instance_picker {
+                920.0
+            } else {
+                720.0
+            };
+            let panel_w = panel_w.min(rect.width() - 120.0);
+            let panel = Rect::from_center_size(
+                rect.center(),
+                Vec2::new(panel_w, rect.height() - 76.0),
+            );
+            painter.rect_filled(
+                panel.translate(Vec2::new(0.0, 8.0)),
+                Rounding::same(20.0),
+                alpha(Color32::BLACK, 130),
+            );
+            painter.rect_filled(panel, Rounding::same(20.0), Color32::from_rgb(17, 17, 22));
+            painter.rect_stroke(
+                panel,
+                Rounding::same(20.0),
+                Stroke::new(1.0, alpha(Color32::WHITE, 26)),
+            );
+            painter.rect_filled(
+                Rect::from_min_size(
+                    panel.left_top() + Vec2::new(26.0, 1.0),
+                    Vec2::new(panel.width() - 52.0, 1.0),
+                ),
+                Rounding::ZERO,
+                alpha(Color32::WHITE, 30),
+            );
+            let inner = panel.shrink2(Vec2::new(24.0, 22.0));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+                ui.set_clip_rect(inner);
+                ui.set_width(inner.width());
+                let h = inner.height().max(120.0);
+                if self.instance_picker {
+                    self.overlay_instances(ui);
+                } else {
+                    egui::ScrollArea::vertical()
+                        .id_salt("cine-overlay-scroll")
+                        .max_height(h)
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            if self.config_open {
+                                self.overlay_configure(ui);
+                            } else if self.login_open {
+                                self.overlay_sign_in(ui);
+                            } else if self.import_open {
+                                self.overlay_import(ui);
+                            } else if self.skin_editor_open {
+                                self.overlay_skin_editor(ui);
+                            } else if self.pack_open {
+                                self.overlay_pack(ui);
+                            } else if self.accounts_open {
+                                self.overlay_accounts(ui);
+                            } else {
+                                self.overlay_invite(ui);
+                            }
+                        });
+                }
+            });
             return;
         }
 
@@ -11195,12 +11347,12 @@ impl App {
             painter.circle_filled(
                 bell.center(),
                 12.0,
-                alpha(Color32::from_rgb(124, 77, 232), (60.0 * pulse) as u8),
+                alpha(theme_violet(), (60.0 * pulse) as u8),
             );
             painter.circle_filled(
                 egui::pos2(bell.center().x + 5.0, bell.center().y - 6.0),
                 3.4,
-                Color32::from_rgb(124, 77, 232),
+                theme_violet(),
             );
         }
         if bell_hit.clicked() {
@@ -11537,7 +11689,7 @@ impl App {
                 Color32::from_rgb(94, 220, 126),
                 Color32::from_rgb(86, 208, 226),
                 Color32::from_rgb(112, 152, 255),
-                Color32::from_rgb(186, 122, 255),
+                Color32::from_rgb(150, 150, 166),
                 Color32::from_rgb(255, 122, 190),
             ];
             for i in 0..count {
@@ -13028,8 +13180,8 @@ impl App {
                 Rounding::same(8.0),
                 if primary {
                     lerp_color(
-                        Color32::from_rgb(112, 68, 220),
-                        Color32::from_rgb(142, 96, 245),
+                        theme_violet(),
+                        Color32::from_rgb(128, 128, 144),
                         if hit.hovered() { 1.0 } else { 0.0 },
                     )
                 } else {
@@ -13295,8 +13447,8 @@ impl App {
             launch,
             Rounding::same(9.0),
             lerp_color(
-                Color32::from_rgb(112, 68, 220),
-                Color32::from_rgb(144, 98, 246),
+                theme_violet(),
+                Color32::from_rgb(128, 128, 144),
                 launch_t,
             ),
         );
@@ -15294,7 +15446,7 @@ impl App {
                     painter.circle_filled(
                         egui::pos2(x, y),
                         r,
-                        Color32::from_rgba_unmultiplied(170, 90, 255, alpha),
+                        Color32::from_rgba_unmultiplied(150, 150, 166, alpha),
                     );
                 }
 
@@ -15311,7 +15463,7 @@ impl App {
                     Align2::LEFT_TOP,
                     title,
                     FontId::proportional(64.0),
-                    Color32::from_rgb(235, 220, 255),
+                    Color32::from_rgb(242, 242, 248),
                 );
                 // Purple glow underline (progress bar track).
                 let bar_w = 260.0;
@@ -15320,12 +15472,12 @@ impl App {
                     center + Vec2::new(0.0, 60.0),
                     Vec2::new(bar_w, bar_h),
                 );
-                painter.rect_filled(bar_rect, Rounding::same(2.0), Color32::from_rgb(40, 20, 70));
+                painter.rect_filled(bar_rect, Rounding::same(2.0), Color32::from_rgb(32, 32, 40));
                 let filled = Rect::from_min_size(
                     bar_rect.min,
                     Vec2::new(bar_w * shown, bar_h),
                 );
-                painter.rect_filled(filled, Rounding::same(2.0), Color32::from_rgb(170, 90, 255));
+                painter.rect_filled(filled, Rounding::same(2.0), theme_violet_light());
 
                 // Version info.
                 if let Some(v) = &self.update_version {
@@ -15334,7 +15486,7 @@ impl App {
                         Align2::CENTER_CENTER,
                         format!("Update available: {}", v),
                         FontId::proportional(14.0),
-                        Color32::from_rgb(200, 180, 240),
+                        Color32::from_rgb(220, 220, 228),
                     );
                 }
                 if let Some(e) = &self.update_error {
@@ -20381,7 +20533,7 @@ Report: {}",
                                             &painter,
                                             art,
                                             alpha(theme_violet(), 8),
-                                            alpha(Color32::from_rgb(8, 4, 16), 220),
+                                            alpha(Color32::from_rgb(7, 7, 11), 220),
                                         );
                                         painter.rect_stroke(
                                             rect,
@@ -20425,7 +20577,7 @@ Report: {}",
                                             icon,
                                             Rounding::same(5.0),
                                             if item.loader == "ornithe" {
-                                                Color32::from_rgb(96, 88, 150)
+                                                Color32::from_rgb(104, 104, 116)
                                             } else {
                                                 Color32::from_rgb(64, 150, 96)
                                             },
@@ -20578,7 +20730,7 @@ Report: {}",
                                             &painter,
                                             art,
                                             alpha(theme_violet(), 12),
-                                            alpha(Color32::from_rgb(8, 4, 16), 200),
+                                            alpha(Color32::from_rgb(7, 7, 11), 200),
                                         );
                                         painter.rect_stroke(
                                             art,
@@ -20756,8 +20908,8 @@ Report: {}",
         vertical_gradient(
             &painter,
             banner,
-            Color32::from_rgb(62, 25, 115),
-            Color32::from_rgb(28, 13, 55),
+            Color32::from_rgb(48, 48, 60),
+            Color32::from_rgb(24, 24, 30),
         );
         painter.circle_filled(
             egui::pos2(banner.right() - 42.0, banner.top() + 12.0),
@@ -23025,6 +23177,74 @@ Report: {}",
                 ui.add_space(pad);
                 ui.vertical(|ui| {
                 ui.set_width(content_w);
+                ui.add_space(14.0);
+                egui::Frame::none()
+                    .fill(theme_card())
+                    .rounding(Rounding::same(12.0))
+                    .stroke(Stroke::new(1.0, theme_line()))
+                    .inner_margin(egui::Margin::same(22.0))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.label(
+                            RichText::new(self.tr("Accent theme"))
+                                .size(13.0)
+                                .color(theme_text())
+                                .strong(),
+                        );
+                        ui.add_space(4.0);
+                        ui.label(
+                            RichText::new(self.tr("Pick the accent colour used across the launcher."))
+                                .size(10.5)
+                                .color(theme_dim()),
+                        );
+                        ui.add_space(10.0);
+                        ui.horizontal_wrapped(|ui| {
+                            for (index, name) in ACCENT_THEME_NAMES.iter().enumerate() {
+                                let (base, light) = accent_pair(index as u8);
+                                let selected = self.config.accent_theme == index as u8;
+                                let (rect, response) = ui.allocate_exact_size(
+                                    Vec2::new(96.0, 64.0),
+                                    Sense::click(),
+                                );
+                                if response.hovered() {
+                                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                                }
+                                let painter = ui.painter();
+                                painter.rect_filled(rect, Rounding::same(10.0), theme_sidebar());
+                                painter.rect_stroke(
+                                    rect,
+                                    Rounding::same(10.0),
+                                    Stroke::new(
+                                        if selected { 2.0 } else { 1.0 },
+                                        if selected { light } else { theme_line() },
+                                    ),
+                                );
+                                let sw = Rect::from_center_size(
+                                    egui::pos2(rect.center().x, rect.top() + 24.0),
+                                    Vec2::new(48.0, 20.0),
+                                );
+                                painter.rect_filled(sw, Rounding::same(6.0), base);
+                                painter.rect_filled(
+                                    Rect::from_min_size(sw.right_top(), Vec2::new(16.0, 20.0)),
+                                    Rounding { nw: 0.0, sw: 0.0, ne: 6.0, se: 6.0 },
+                                    light,
+                                );
+                                painter.text(
+                                    egui::pos2(rect.center().x, rect.bottom() - 13.0),
+                                    Align2::CENTER_CENTER,
+                                    *name,
+                                    FontId::proportional(11.0),
+                                    if selected { theme_text() } else { theme_muted() },
+                                );
+                                if response.clicked() {
+                                    set_accent_theme(index as u8);
+                                    self.config.accent_theme = index as u8;
+                                    self.config.save();
+                                    style(ui.ctx());
+                                }
+                            }
+                        });
+                    });
                 egui::Frame::none()
                     .fill(theme_card())
                     .rounding(Rounding::same(12.0))
@@ -24485,6 +24705,13 @@ impl eframe::App for App {
                         }
                     }
                 }
+                if items.is_empty() {
+                    if let Ok(html) = http::get_text("https://noxilclient.github.io/") {
+                        for item in news_parse_site(&html).into_iter().take(6) {
+                            items.push((item, None));
+                        }
+                    }
+                }
                 let _ = tx.send(Msg::SiteNews(items));
             });
         }
@@ -24941,6 +25168,60 @@ fn face_image(bytes: &[u8]) -> Option<egui::ColorImage> {
 
 /// Crops the face of an already decoded skin into the same 8x head tile that
 /// `face_image` produces from raw PNG bytes.
+/// Locate a Bedrock launcher installed on this machine (mcpelauncher or
+/// BedrockOnLinux), so the Bedrock version list can open it.
+fn bedrock_launcher_path() -> Option<PathBuf> {
+    let home = home_dir();
+    for dir in [
+        home.join("Scaricati"),
+        home.join("Downloads"),
+        home.join("Desktop"),
+        home.join("Applications"),
+        home.clone(),
+    ] {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let name = entry.file_name().to_string_lossy().to_lowercase();
+            if name.ends_with(".deb") || name.ends_with(".rpm") || name.ends_with(".zip") {
+                continue;
+            }
+            let is_bedrock = (name.contains("bedrock") || name.contains("mcpelauncher"))
+                && (name.ends_with(".appimage")
+                    || name.ends_with(".sh")
+                    || path.extension().is_none());
+            if !is_bedrock {
+                continue;
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                if let Ok(meta) = std::fs::metadata(&path) {
+                    if meta.permissions().mode() & 0o111 != 0 {
+                        return Some(path);
+                    }
+                }
+            }
+        }
+    }
+    if let Ok(paths) = std::env::var("PATH") {
+        for dir in paths.split(':') {
+            for name in ["mcpelauncher-ui-qt", "mcpelauncher-client", "bedrock-launcher"] {
+                let candidate = std::path::Path::new(dir).join(name);
+                if candidate.is_file() {
+                    return Some(candidate);
+                }
+            }
+        }
+    }
+    None
+}
+
 fn head_image_from_skin(image: &egui::ColorImage) -> egui::ColorImage {
     let width = image.size[0];
     let height = image.size[1];
@@ -25162,21 +25443,21 @@ fn style(ctx: &egui::Context) {
     let mut visuals = egui::Visuals::dark();
     visuals.panel_fill = theme_bg();
     visuals.window_fill = theme_card();
-    visuals.extreme_bg_color = Color32::from_rgba_unmultiplied(10, 7, 20, 235);
+    visuals.extreme_bg_color = Color32::from_rgba_unmultiplied(10, 10, 13, 235);
     visuals.faint_bg_color = theme_card();
     visuals.override_text_color = Some(theme_text());
     visuals.selection.bg_fill = alpha(theme_accent(), 96);
     visuals.selection.stroke = Stroke::new(1.0, theme_violet_light());
     let widget_round = Rounding::same(12.0);
-    let glass = Color32::from_rgba_unmultiplied(19, 13, 34, 235);
-    let glass_hover = Color32::from_rgba_unmultiplied(38, 24, 64, 245);
+    let glass = Color32::from_rgba_unmultiplied(24, 24, 30, 240);
+    let glass_hover = lerp_color(Color32::from_rgb(34, 34, 41), theme_violet(), 0.18);
     visuals.widgets.noninteractive.bg_fill = glass;
     visuals.widgets.noninteractive.bg_stroke =
         Stroke::new(1.0, alpha(theme_violet_light(), 38));
     visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, theme_text());
     visuals.widgets.noninteractive.rounding = widget_round;
     visuals.widgets.inactive.bg_fill = glass;
-    visuals.widgets.inactive.weak_bg_fill = Color32::from_rgba_unmultiplied(24, 16, 42, 220);
+    visuals.widgets.inactive.weak_bg_fill = Color32::from_rgba_unmultiplied(28, 28, 35, 235);
     visuals.widgets.inactive.bg_stroke =
         Stroke::new(1.0, alpha(theme_violet_light(), 40));
     visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, theme_text());
@@ -25186,8 +25467,8 @@ fn style(ctx: &egui::Context) {
     visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, alpha(theme_violet_light(), 150));
     visuals.widgets.hovered.fg_stroke = Stroke::new(1.5, Color32::WHITE);
     visuals.widgets.hovered.rounding = widget_round;
-    visuals.widgets.active.bg_fill = alpha(Color32::from_rgb(124, 58, 237), 200);
-    visuals.widgets.active.weak_bg_fill = alpha(Color32::from_rgb(124, 58, 237), 200);
+    visuals.widgets.active.bg_fill = alpha(theme_violet(), 200);
+    visuals.widgets.active.weak_bg_fill = alpha(theme_violet(), 200);
     visuals.widgets.active.bg_stroke = Stroke::new(1.0, alpha(theme_violet_light(), 230));
     visuals.widgets.active.fg_stroke = Stroke::new(1.5, Color32::WHITE);
     visuals.widgets.active.rounding = widget_round;
@@ -25197,7 +25478,7 @@ fn style(ctx: &egui::Context) {
     visuals.widgets.open.rounding = widget_round;
     visuals.selection.bg_fill = alpha(theme_accent(), 96);
     visuals.hyperlink_color = theme_violet_light();
-    visuals.window_fill = Color32::from_rgb(16, 11, 30);
+    visuals.window_fill = theme_card();
     visuals.window_rounding = Rounding::same(14.0);
     visuals.window_stroke = Stroke::new(1.0, alpha(theme_violet_light(), 110));
     visuals.menu_rounding = Rounding::same(12.0);
