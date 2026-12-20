@@ -56,28 +56,28 @@ fn theme_pick(standard: Color32, winter: Color32) -> Color32 {
 }
 
 fn theme_bg() -> Color32 {
-    Color32::from_rgb(10, 10, 13)
+    Color32::from_rgb(10, 13, 10)
 }
 fn theme_sidebar() -> Color32 {
-    Color32::from_rgb(14, 14, 18)
+    Color32::from_rgb(13, 16, 13)
 }
 fn theme_card() -> Color32 {
-    Color32::from_rgb(24, 24, 29)
+    Color32::from_rgb(20, 24, 20)
 }
 fn theme_card_hover() -> Color32 {
-    lerp_color(Color32::from_rgb(34, 34, 40), theme_violet(), 0.10)
+    lerp_color(Color32::from_rgb(28, 34, 28), theme_violet(), 0.10)
 }
 fn theme_line() -> Color32 {
-    Color32::from_rgba_unmultiplied(255, 255, 255, 22)
+    Color32::from_rgb(32, 37, 32)
 }
 fn theme_text() -> Color32 {
-    Color32::from_rgb(244, 242, 250)
+    Color32::from_rgb(242, 246, 238)
 }
 fn theme_muted() -> Color32 {
-    Color32::from_rgb(172, 172, 180)
+    Color32::from_rgb(139, 149, 139)
 }
 fn theme_dim() -> Color32 {
-    Color32::from_rgb(124, 124, 134)
+    Color32::from_rgb(94, 103, 94)
 }
 /// Selectable accent themes. 0 = Blue (default), 1 = Sunrise, 2 = Emerald,
 /// 3 = Ocean, 4 = Crimson, 5 = Mono.
@@ -91,7 +91,7 @@ pub fn accent_theme_index() -> u8 {
     ACCENT_THEME.load(Ordering::Relaxed)
 }
 
-pub const ACCENT_THEME_NAMES: [&str; 6] = ["Blue", "Sunrise", "Emerald", "Mono", "Crimson", "Violet"];
+pub const ACCENT_THEME_NAMES: [&str; 6] = ["Lime", "Sunrise", "Emerald", "Mono", "Crimson", "Violet"];
 
 fn accent_pair(index: u8) -> (Color32, Color32) {
     match index {
@@ -100,7 +100,7 @@ fn accent_pair(index: u8) -> (Color32, Color32) {
         3 => (Color32::from_rgb(112, 116, 128), Color32::from_rgb(158, 162, 174)),
         4 => (Color32::from_rgb(239, 68, 68), Color32::from_rgb(248, 113, 113)),
         5 => (Color32::from_rgb(139, 92, 246), Color32::from_rgb(168, 85, 247)),
-        _ => (Color32::from_rgb(34, 116, 242), Color32::from_rgb(78, 152, 255)),
+        _ => (Color32::from_rgb(166, 255, 0), Color32::from_rgb(200, 255, 96)),
     }
 }
 
@@ -5575,9 +5575,8 @@ impl App {
     /// skin is re-checked every few seconds, and a local skin file is re-read
     /// whenever it changes on disk.
     fn poll_skin(&mut self, _ctx: &egui::Context) {
-        if !self.config.skin_path.is_empty() {
-            return;
-        }
+        // Always check the account skin, even when a local file was applied once:
+        // a new skin uploaded on the account must replace it.
         let Some(session) = self.session.clone() else {
             return;
         };
@@ -6213,6 +6212,7 @@ impl App {
                         .unwrap_or(false);
                     if is_active && self.config.skin_path.is_empty() {
                         self.skin = cached_skin.skin.clone();
+                        self.head = cached_skin.head.clone();
                         self.skin_pixels = Some(cached_skin.pixels.clone());
                         self.skin_slim = cached_skin.slim;
                         self.skin_legacy = cached_skin.legacy;
@@ -6237,6 +6237,12 @@ impl App {
                         if refreshed_skin {
                             session.skin_url = url;
                             changed = true;
+                            // The skin on the account changed: drop the old local
+                            // override so the new account skin is shown.
+                            if !self.config.skin_path.is_empty() {
+                                self.config.skin_path.clear();
+                                self.config.save();
+                            }
                         }
                         if changed {
                             self.sync_account(&session);
