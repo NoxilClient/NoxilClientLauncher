@@ -3477,16 +3477,6 @@ impl App {
     /// Launches Bedrock through BedrockOnLinux with Noxil Client injected and
     /// FPS Boost enabled. If Bedrock is already running, it injects into it.
     fn start_bedrock(&mut self, version: &str) {
-        let Some(path) = bedrock_launcher_path() else {
-            self.toast(
-                Level::Warn,
-                format!(
-                    "Bedrock {} needs BedrockOnLinux or mcpelauncher installed",
-                    version
-                ),
-            );
-            return;
-        };
         let Some(dll) = noxil_bedrock_dll_path() else {
             self.toast(
                 Level::Warn,
@@ -3501,6 +3491,33 @@ impl App {
             );
             return;
         }
+        let Some(path) = bedrock_launcher_path() else {
+            // BedrockOnLinux is missing: download it now, then launch Bedrock
+            // through it with Noxil Client already prepared.
+            self.toast(
+                Level::Ok,
+                "BedrockOnLinux not found · installing it now…".to_string(),
+            );
+            let dll_for_thread = dll.clone();
+            std::thread::spawn(move || {
+                match install_bedrock_on_linux() {
+                    Ok(path) => {
+                        let _ = prepare_noxil_bedrock(&dll_for_thread);
+                        let spawn = std::process::Command::new(&path)
+                            .arg("play")
+                            .stdin(std::process::Stdio::null())
+                            .stdout(std::process::Stdio::null())
+                            .stderr(std::process::Stdio::null())
+                            .spawn();
+                        if let Err(e) = spawn {
+                            log_bedrock_install(&format!("could not start BedrockOnLinux: {}", e));
+                        }
+                    }
+                    Err(e) => log_bedrock_install(&format!("BedrockOnLinux install failed: {}", e)),
+                }
+            });
+            return;
+        };
         let running = bedrock_game_running();
         let mut command = std::process::Command::new(&path);
         if running {
@@ -7647,6 +7664,74 @@ fn bedrock_game_running() -> bool {
         .output()
         .map(|out| out.status.success() && !out.stdout.is_empty())
         .unwrap_or(false)
+}
+
+/// Downloads the latest BedrockOnLinux AppImage into ~/Scaricati and returns its path.
+fn install_bedrock_on_linux() -> Result<PathBuf, String> {
+    let api = "https://api.github.com/repos/Wyze3306/BedrockOnLinux/releases/latest";
+    let agent = ureq::AgentBuilder::new()
+        .timeout_connect(std::time::Duration::from_secs(30))
+        .build();
+    let release: serde_json::Value = agent
+        .get(api)
+        .set("User-Agent", "NoxilClientLauncher")
+        .call()
+        .map_err(|e| format!("release lookup: {}", e))?
+        .into_json()
+        .map_err(|e| format!("release json: {}", e))?;
+    let assets = release
+        .get("assets")
+        .and_then(|a| a.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let (name, url) = assets
+        .iter()
+        .filter_map(|asset| {
+            let name = asset.get("name")?.as_str()?.to_string();
+            let url = asset.get("browser_download_url")?.as_str()?.to_string();
+            Some((name, url))
+        })
+        .find(|(name, _)| name.ends_with("-x86_64.AppImage") && !name.contains("SHA"))
+        .ok_or_else(|| "no AppImage asset in the BedrockOnLinux release".to_string())?;
+    let dir = home_dir().join("Scaricati");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let final_path = dir.join(&name);
+    let part_path = dir.join(format!("{}.part", name));
+    if let Ok(meta) = std::fs::metadata(&final_path) {
+        if meta.len() > 50_000_000 {
+            return Ok(final_path);
+        }
+    }
+    log_bedrock_install(&format!("downloading {} from {}", name, url));
+    let mut resp = agent
+        .get(&url)
+        .set("User-Agent", "NoxilClientLauncher")
+        .call()
+        .map_err(|e| format!("download: {}", e))?;
+    let mut file = std::fs::File::create(&part_path).map_err(|e| e.to_string())?;
+    std::io::copy(&mut resp.into_reader(), &mut file).map_err(|e| format!("write: {}", e))?;
+    drop(file);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&part_path, std::fs::Permissions::from_mode(0o755));
+    }
+    std::fs::rename(&part_path, &final_path).map_err(|e| e.to_string())?;
+    log_bedrock_install(&format!("installed {}", final_path.display()));
+    Ok(final_path)
+}
+
+fn log_bedrock_install(msg: &str) {
+    let dir = home_dir().join(".local/share/noxil-launcher");
+    let _ = std::fs::create_dir_all(&dir);
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir.join("bedrock-install.log"))
+    {
+        use std::io::Write;
+        let _ = writeln!(f, "{}", msg);
+    }
 }
 
 /// Writes BedrockOnLinux auto-inject settings for our DLL and turns FPS Boost
