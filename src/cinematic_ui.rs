@@ -3474,25 +3474,56 @@ impl App {
         }
     }
 
-    /// Opens the installed Bedrock launcher (BedrockOnLinux or mcpelauncher).
+    /// Launches Bedrock through BedrockOnLinux with Noxil Client injected and
+    /// FPS Boost enabled. If Bedrock is already running, it injects into it.
     fn start_bedrock(&mut self, version: &str) {
-        match bedrock_launcher_path() {
-            Some(path) => match std::process::Command::new(&path).spawn() {
-                Ok(_) => self.toast(
-                    Level::Ok,
-                    format!("Opening Bedrock launcher · choose {}", version),
-                ),
-                Err(error) => self.toast(
-                    Level::Warn,
-                    format!("Could not open Bedrock launcher: {}", error),
-                ),
-            },
-            None => self.toast(
+        let Some(path) = bedrock_launcher_path() else {
+            self.toast(
                 Level::Warn,
                 format!(
                     "Bedrock {} needs BedrockOnLinux or mcpelauncher installed",
                     version
                 ),
+            );
+            return;
+        };
+        let Some(dll) = noxil_bedrock_dll_path() else {
+            self.toast(
+                Level::Warn,
+                "NoxilClient.dll not found (Scaricati/NoxilClient-Bedrock or Documenti/noxil-bedrock-client/dist)".to_string(),
+            );
+            return;
+        };
+        if let Err(error) = prepare_noxil_bedrock(&dll) {
+            self.toast(
+                Level::Warn,
+                format!("Could not prepare Noxil Client for Bedrock: {}", error),
+            );
+            return;
+        }
+        let running = bedrock_game_running();
+        let mut command = std::process::Command::new(&path);
+        if running {
+            command.arg("inject").arg(&dll);
+        } else {
+            command.arg("play");
+        }
+        command
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        match command.spawn() {
+            Ok(_) => self.toast(
+                Level::Ok,
+                if running {
+                    format!("Injecting Noxil Client + FPS Boost · {}", version)
+                } else {
+                    format!("Launching Bedrock {} with Noxil Client + FPS Boost", version)
+                },
+            ),
+            Err(error) => self.toast(
+                Level::Warn,
+                format!("Could not start Bedrock with the injector: {}", error),
             ),
         }
     }
@@ -7594,4 +7625,61 @@ impl App {
             }
         }
     }
+}
+
+
+/// Finds the Noxil Client Bedrock DLL: the ready copy in Scaricati first, then
+/// the build output in the project.
+fn noxil_bedrock_dll_path() -> Option<PathBuf> {
+    let home = home_dir();
+    let candidates = [
+        home.join("Scaricati/NoxilClient-Bedrock/NoxilClient.dll"),
+        home.join("Documenti/noxil-bedrock-client/dist/NoxilClient.dll"),
+        home.join("Documenti/noxil-bedrock-client/target/x86_64-pc-windows-gnu/release/NoxilClient.dll"),
+    ];
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+/// True when Minecraft.Windows.exe is already running under Wine/Proton.
+fn bedrock_game_running() -> bool {
+    std::process::Command::new("pgrep")
+        .args(["-f", "Minecraft.Windows.exe"])
+        .output()
+        .map(|out| out.status.success() && !out.stdout.is_empty())
+        .unwrap_or(false)
+}
+
+/// Writes BedrockOnLinux auto-inject settings for our DLL and turns FPS Boost
+/// on in the client config, keeping every other user setting untouched.
+fn prepare_noxil_bedrock(dll: &std::path::Path) -> Result<(), String> {
+    let bol_dir = home_dir().join(".local/share/bedrock-on-linux");
+    let settings_path = bol_dir.join("settings.json");
+    let mut settings: serde_json::Value = std::fs::read_to_string(&settings_path)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_else(|| serde_json::json!({}));
+    settings["injector_auto_enable"] = serde_json::json!(true);
+    settings["injector_dll_type"] = serde_json::json!("file");
+    settings["injector_dll_path"] = serde_json::json!(dll.to_string_lossy());
+    if settings.get("injector_delay").and_then(|v| v.as_f64()).is_none() {
+        settings["injector_delay"] = serde_json::json!(5);
+    }
+    let text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
+    std::fs::write(&settings_path, text).map_err(|e| e.to_string())?;
+
+    let cfg_dir = bol_dir.join(
+        "compatdata/pfx/drive_c/users/steamuser/AppData/Roaming/Minecraft Bedrock/mods/NoxilClient",
+    );
+    std::fs::create_dir_all(&cfg_dir).map_err(|e| e.to_string())?;
+    let cfg_path = cfg_dir.join("config.json");
+    let mut cfg: serde_json::Value = std::fs::read_to_string(&cfg_path)
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_else(|| serde_json::json!({}));
+    cfg["fps_boost"] = serde_json::json!(true);
+    cfg["boost_priority"] = serde_json::json!(true);
+    cfg["boost_timer"] = serde_json::json!(true);
+    let text = serde_json::to_string_pretty(&cfg).map_err(|e| e.to_string())?;
+    std::fs::write(&cfg_path, text).map_err(|e| e.to_string())?;
+    Ok(())
 }
