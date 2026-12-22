@@ -54,7 +54,14 @@ pub fn capture(app: &mut App, ctx: &egui::Context) {
     let (label, action) = script[index.min(script.len() - 1)];
     match action {
         "versions" => app.go(Page::Instances),
-        "mods" => app.go(Page::Mods),
+        "mods" => {
+            if let Ok(tab) = std::env::var("NOXIL_MODS_TAB") {
+                if let Ok(value) = tab.parse::<usize>() {
+                    app.tab = value;
+                }
+            }
+            app.go(Page::Mods);
+        }
         "settings" => app.go(Page::Settings),
         "friends" => app.go(Page::Friends),
         "console" => app.go(Page::Console),

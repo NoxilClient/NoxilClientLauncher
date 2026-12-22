@@ -1653,9 +1653,8 @@ impl App {
         );
 
         // Navigation items: dark rail, active item solid neon with dark text.
-        let items: [(usize, &str); 11] = [
+        let items: [(usize, &str); 10] = [
             (0, "PLAY"),
-            (1, "INSTANCES"),
             (1, "VERSIONS"),
             (4, "SERVERS"),
             (2, "MODRINTH"),
@@ -1670,16 +1669,15 @@ impl App {
         for (idx, (icon, label)) in items.iter().enumerate() {
             let active = match idx {
                 0 => self.page == Page::Home,
-                1 => self.instance_picker,
-                2 => self.page == Page::Instances,
-                3 => self.page == Page::Server,
-                4 => self.page == Page::Mods && self.tab == 0,
-                5 => self.page == Page::Mods && self.tab == 3,
-                6 => self.page == Page::Mods && self.tab == 2,
-                7 => self.page == Page::Looks && self.looks_tab != 5,
-                8 => self.page == Page::Market || (self.page == Page::Looks && self.looks_tab == 5),
-                9 => self.page == Page::Console,
-                10 => self.page == Page::Settings,
+                1 => self.page == Page::Instances,
+                2 => self.page == Page::Server,
+                3 => self.page == Page::Mods && self.tab == 0,
+                4 => self.page == Page::Mods && self.tab == 3,
+                5 => self.page == Page::Mods && self.tab == 2,
+                6 => self.page == Page::Looks && self.looks_tab != 5,
+                7 => self.page == Page::Market || (self.page == Page::Looks && self.looks_tab == 5),
+                8 => self.page == Page::Console,
+                9 => self.page == Page::Settings,
                 _ => false,
             };
             let item = Rect::from_min_size(
@@ -1716,25 +1714,24 @@ impl App {
             if hit.clicked() && ready {
                 match idx {
                     0 => self.go(Page::Home),
-                    1 => self.instance_picker = true,
-                    2 => self.go(Page::Instances),
-                    3 => self.go(Page::Server),
-                    4 => {
+                    1 => self.go(Page::Instances),
+                    2 => self.go(Page::Server),
+                    3 => {
                         self.tab = 0;
                         self.go(Page::Mods);
                     }
-                    5 => {
+                    4 => {
                         self.tab = 3;
                         self.go(Page::Mods);
                     }
-                    6 => {
+                    5 => {
                         self.tab = 2;
                         self.go(Page::Mods);
                     }
-                    7 => self.go(Page::Looks),
-                    8 => self.go(Page::Market),
-                    9 => self.go(Page::Console),
-                    10 => self.go(Page::Settings),
+                    6 => self.go(Page::Looks),
+                    7 => self.go(Page::Market),
+                    8 => self.go(Page::Console),
+                    9 => self.go(Page::Settings),
                     _ => {}
                 }
             }
@@ -1824,7 +1821,7 @@ impl App {
                 if self.edition == 1 {
                     ("LIBRARY", "Bedrock versions")
                 } else {
-                    ("LIBRARY", "Instances")
+                    ("LIBRARY", "Versions")
                 }
             }
             Page::Settings => ("PREFERENCES", "Settings"),
@@ -2438,10 +2435,92 @@ impl App {
             Color32::WHITE,
         );
         cx_chevron(&painter, egui::pos2(ver.right() - 20.0, ver.center().y), 3.4, Color32::from_rgb(220, 236, 252));
-        if ver_hit.clicked() {
-            self.instance_picker = true;
+        let ver_chev_open = self.version_menu;
+        if ver_hit.clicked() && self.edition == 0 {
+            self.version_menu = !self.version_menu;
         }
-        y += 42.0 + 16.0;
+        let mut y_after_ver = ver.bottom() + 16.0;
+        if self.version_menu && self.edition == 0 {
+            let listed = self.instances.clone();
+            let row_h = 34.0;
+            let list_h = (listed.len() as f32 * row_h + 8.0).max(row_h + 8.0);
+            let list_rect = Rect::from_min_size(
+                egui::pos2(col_x, ver.bottom() + 4.0 + slide),
+                Vec2::new(col_w, list_h),
+            );
+            painter.rect_filled(
+                list_rect.translate(Vec2::new(0.0, 5.0)),
+                Rounding::same(3.0),
+                Color32::from_rgba_unmultiplied(8, 28, 54, 110),
+            );
+            painter.rect_filled(list_rect, Rounding::same(3.0), Color32::from_rgb(23, 63, 110));
+            painter.rect_stroke(
+                list_rect,
+                Rounding::same(3.0),
+                Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 34)),
+            );
+            let mut pick_ver: Option<usize> = None;
+            for (i, item) in listed.iter().enumerate() {
+                let row = Rect::from_min_size(
+                    egui::pos2(list_rect.left() + 4.0, list_rect.top() + 4.0 + i as f32 * row_h),
+                    Vec2::new(list_rect.width() - 8.0, row_h),
+                );
+                let hit = ui.interact(row, egui::Id::new(("home-ver-item", i)), Sense::click());
+                if hit.hovered() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                }
+                let hov = ui.ctx().animate_bool_with_time(
+                    egui::Id::new(("home-ver-item-h", i)),
+                    hit.hovered(),
+                    0.12,
+                );
+                if hov > 0.01 {
+                    painter.rect_filled(
+                        row,
+                        Rounding::same(3.0),
+                        Color32::from_rgba_unmultiplied(255, 255, 255, (20.0 * hov) as u8),
+                    );
+                }
+                let sel = i == self.selected;
+                let ink = if sel {
+                    v_main()
+                } else {
+                    cx_mix(Color32::WHITE, v_light(), hov)
+                };
+                painter.text(
+                    egui::pos2(row.left() + 12.0, row.center().y),
+                    Align2::LEFT_CENTER,
+                    cx_truncate(&painter, &item.name, &FontId::proportional(12.2), row.width() - 92.0),
+                    FontId::proportional(12.2),
+                    ink,
+                );
+                painter.text(
+                    egui::pos2(row.right() - 12.0, row.center().y),
+                    Align2::RIGHT_CENTER,
+                    &item.mc_version,
+                    FontId::proportional(10.0),
+                    Color32::from_rgb(205, 228, 250),
+                );
+                if hit.clicked() {
+                    pick_ver = Some(i);
+                }
+            }
+            if let Some(i) = pick_ver {
+                self.select_instance(i);
+                self.version_menu = false;
+            }
+            let pointer = ui.ctx().pointer_latest_pos();
+            let clicked_out = ui.ctx().input(|i| i.pointer.any_click())
+                && pointer
+                    .map(|p| !list_rect.contains(p) && !ver.contains(p))
+                    .unwrap_or(false);
+            if clicked_out {
+                self.version_menu = false;
+            }
+            y_after_ver = list_rect.bottom() + 16.0;
+        }
+        let _ = ver_chev_open;
+        y = y_after_ver;
 
         // PROFILE selector.
         painter.text(
@@ -2863,11 +2942,32 @@ impl App {
             }
             return;
         }
-        let mut select_request: Option<usize> = None;
-        let mut create_draft = false;
-        let mut create_version: Option<String> = None;
 
-        let scroll_out = egui::ScrollArea::vertical()
+        let mut select_request: Option<usize> = None;
+        let mut install_version: Option<&'static str> = None;
+        let mut import_clicked = false;
+        let listed = self.instances.clone();
+        let total_hours: f32 = listed.iter().map(|i| i.playtime_secs as f32 / 3600.0).sum();
+        let now_s = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        // One row per Minecraft version: prefer the selected instance.
+        let mut unique_installed: Vec<usize> = Vec::new();
+        for (i, item) in listed.iter().enumerate() {
+            if let Some(pos) = unique_installed
+                .iter()
+                .position(|&j| listed[j].mc_version == item.mc_version)
+            {
+                if i == self.selected {
+                    unique_installed[pos] = i;
+                }
+            } else {
+                unique_installed.push(i);
+            }
+        }
+
+        egui::ScrollArea::vertical()
             .id_salt("cine-instances-scroll")
             .max_height(area.height().max(120.0))
             .auto_shrink([false, false])
@@ -2875,540 +2975,366 @@ impl App {
                 ui.set_width(inner_w);
                 ui.spacing_mut().item_spacing = Vec2::new(0.0, 0.0);
 
-                // ---- Create panel ----
-                let create_h = 170.0;
-                let (panel, _) =
-                    ui.allocate_exact_size(Vec2::new(inner_w, create_h), Sense::hover());
-                let p = ui.painter().with_clip_rect(area);
-                cx_card(&p, panel, 16.0, PANEL, BORDER, 0.0);
-                let preview = Rect::from_min_size(
-                    panel.left_top() + Vec2::new(14.0, 14.0),
-                    Vec2::new(236.0, 142.0),
-                );
-                let art = version_art_path(&self.draft.mc_version)
-                    .and_then(|path| self.instance_icon(ui.ctx(), &path.to_string_lossy()));
-                if let Some(texture) = art {
-                    rounded_image(
-                        &p,
-                        &texture,
-                        preview,
-                        cover_uv(texture.size(), preview),
-                        12.0,
-                        Color32::WHITE,
-                    );
-                } else {
-                    rounded_gradient(
-                        &p,
-                        preview,
-                        12.0,
-                        Color32::from_rgb(38, 38, 46),
-                        Color32::from_rgb(26, 26, 32),
-                        false,
-                    );
-                }
-                p.rect_stroke(
-                    preview,
-                    Rounding::same(12.0),
-                    Stroke::new(1.0, alpha(Color32::WHITE, 40)),
-                );
-                let tag = Rect::from_min_size(
-                    preview.left_top() + Vec2::new(8.0, 8.0),
-                    Vec2::new(82.0, 20.0),
-                );
-                p.rect_filled(
-                    tag,
-                    Rounding::same(10.0),
-                    Color32::from_rgba_unmultiplied(10, 30, 58, 175),
-                );
-                p.text(
-                    tag.center(),
-                    Align2::CENTER_CENTER,
-                    format!("Minecraft {}", self.draft.mc_version),
-                    FontId::proportional(8.8),
-                    Color32::WHITE,
-                );
-
-                let mid_left = preview.right() + 20.0;
-                let btn_w = 176.0;
-                let mid_right = panel.right() - 14.0 - btn_w - 18.0;
-                let mid_w = (mid_right - mid_left).max(260.0);
-                let mid_top = panel.top() + 16.0;
-                cx_outline(
-                    &p,
-                    egui::pos2(mid_left, mid_top + 8.0),
+                // ---- Top row: total playtime + Import folder ----
+                let (top_row, _) = ui.allocate_exact_size(Vec2::new(inner_w, 30.0), Sense::hover());
+                let tp = ui.painter().with_clip_rect(area);
+                tp.text(
+                    egui::pos2(top_row.left() + 2.0, top_row.center().y),
                     Align2::LEFT_CENTER,
-                    "CREATE INSTANCE",
-                    display_font(12.2),
-                    Color32::WHITE,
-                    0.9,
-                );
-                p.text(
-                    egui::pos2(mid_right, mid_top + 8.0),
-                    Align2::RIGHT_CENTER,
-                    "Pick a loader and build for your next profile",
-                    FontId::proportional(9.8),
-                    DIM,
-                );
-                let seg_rect = Rect::from_min_size(
-                    egui::pos2(mid_left, mid_top + 22.0),
-                    Vec2::new(mid_w.min(320.0), 32.0),
-                );
-                let selected_loader = match self.draft.loader.as_str() {
-                    "ornithe" => 1,
-                    "vanilla" => 2,
-                    _ => 0,
-                };
-                if let Some(i) = cx_segment_row(
-                    ui,
-                    &p,
-                    seg_rect,
-                    "draft-loader",
-                    &["Fabric", "Ornithe", "Vanilla"],
-                    selected_loader,
-                    9.8,
-                ) {
-                    self.draft.loader = match i {
-                        1 => "ornithe",
-                        2 => "vanilla",
-                        _ => "fabric",
-                    }
-                    .into();
-                    if self.draft.loader == "ornithe" {
-                        self.draft.mc_version = "1.8.9".into();
-                    }
-                }
-                p.text(
-                    egui::pos2(mid_left, mid_top + 70.0),
-                    Align2::LEFT_CENTER,
-                    "Your mods and settings stay separate for each instance.",
-                    FontId::proportional(9.8),
+                    format!("Total playtime with Noxil Client: {:.1} hours", total_hours),
+                    FontId::proportional(10.2),
                     MUTED,
                 );
-                let row_y = panel.bottom() - 14.0 - 34.0;
-                p.text(
-                    egui::pos2(mid_left, row_y - 11.0),
-                    Align2::LEFT_CENTER,
-                    "BUILD",
-                    FontId::proportional(8.2),
-                    DIM,
+                let import_btn = Rect::from_min_size(
+                    egui::pos2(top_row.right() - 96.0, top_row.top() + 2.0),
+                    Vec2::new(94.0, 26.0),
                 );
-                let build_rect = Rect::from_min_size(
-                    egui::pos2(mid_left, row_y),
-                    Vec2::new(104.0, 34.0),
-                );
-                let name_rect = Rect::from_min_max(
-                    egui::pos2(build_rect.right() + 9.0, row_y),
-                    egui::pos2(mid_right, row_y + 34.0),
-                );
-                p.text(
-                    egui::pos2(name_rect.left(), row_y - 11.0),
-                    Align2::LEFT_CENTER,
-                    "NAME",
-                    FontId::proportional(8.2),
-                    DIM,
-                );
-                rounded_gradient(
-                    &p,
-                    preview,
-                    0.0,
-                    Color32::TRANSPARENT,
-                    alpha(Color32::from_rgb(10, 10, 14), 0),
-                    false,
-                );
-                ui.scope_builder(egui::UiBuilder::new().max_rect(build_rect), |ui| {
-                    ui.spacing_mut().interact_size.y = 32.0;
-                    ui.spacing_mut().button_padding = Vec2::new(11.0, 7.0);
-                    egui::ComboBox::from_id_salt("cine-build-version")
-                        .selected_text(
-                            RichText::new(self.draft.mc_version.clone())
-                                .size(11.2)
-                                .color(INK),
-                        )
-                        .show_ui(ui, |ui| {
-                            for version in instance::K_VERSIONS {
-                                if ui
-                                    .selectable_label(
-                                        self.draft.mc_version == *version,
-                                        RichText::new(*version).size(11.2),
-                                    )
-                                    .clicked()
-                                {
-                                    self.draft.mc_version = (*version).to_string();
-                                    if self.draft.loader == "ornithe"
-                                        && self.draft.mc_version != "1.8.9"
-                                    {
-                                        self.draft.loader = "fabric".into();
-                                    }
-                                }
-                            }
-                        });
-                });
-                ui.scope_builder(egui::UiBuilder::new().max_rect(name_rect), |ui| {
-                    ui.add_sized(
-                        [name_rect.width(), 34.0],
-                        egui::TextEdit::singleline(&mut self.draft.name)
-                            .hint_text("Instance name")
-                            .margin(egui::Margin::symmetric(10.0, 7.0)),
-                    );
-                });
-                let btn = Rect::from_min_size(
-                    egui::pos2(panel.right() - 14.0 - btn_w, panel.bottom() - 14.0 - 44.0),
-                    Vec2::new(btn_w, 44.0),
-                );
-                let bhit = ui.interact(btn, egui::Id::new("cine-create-instance"), Sense::click());
-                if bhit.hovered() {
+                let ihit = ui.interact(import_btn, egui::Id::new("versions-import-folder"), Sense::click());
+                if ihit.hovered() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                 }
-                let bh = ui.ctx().animate_bool_with_time(
-                    egui::Id::new("cine-create-hover"),
-                    bhit.hovered(),
-                    0.15,
+                let ih = ui.ctx().animate_bool_with_time(
+                    egui::Id::new("versions-import-hover"),
+                    ihit.hovered(),
+                    0.14,
                 );
-                if bh > 0.01 {
-                    for (grow, op) in [(5.0, 16.0), (1.5, 26.0)] {
-                        p.rect_filled(
-                            btn.expand(grow),
-                            Rounding::same(12.0 + grow),
-                            alpha(v_main(), (op * bh) as u8),
-                        );
-                    }
-                }
-                let b = btn.translate(Vec2::new(0.0, if bhit.is_pointer_button_down_on() { 1.5 } else { 0.0 }));
-                rounded_gradient(
-                    &p,
-                    b,
-                    12.0,
-                    cx_mix(v_deep(), v_main(), bh),
-                    cx_mix(v_main(), v_light(), bh),
-                    true,
+                tp.rect_filled(
+                    import_btn,
+                    Rounding::same(3.0),
+                    cx_mix(
+                        Color32::from_rgba_unmultiplied(255, 255, 255, 22),
+                        Color32::from_rgba_unmultiplied(255, 255, 255, 42),
+                        ih,
+                    ),
                 );
-                p.line_segment(
-                    [
-                        egui::pos2(b.left() + 14.0, b.top() + 1.0),
-                        egui::pos2(b.right() - 14.0, b.top() + 1.0),
-                    ],
-                    Stroke::new(1.0, alpha(Color32::WHITE, 76)),
+                tp.rect_stroke(
+                    import_btn,
+                    Rounding::same(3.0),
+                    Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 40)),
                 );
-                p.rect_stroke(b, Rounding::same(12.0), Stroke::new(1.0, alpha(v_pale(), 84)));
-                cx_outline(
-                    &p,
-                    b.center(),
+                tp.text(
+                    import_btn.center(),
                     Align2::CENTER_CENTER,
-                    "CREATE INSTANCE",
-                    display_font(11.2),
+                    "Import folder",
+                    FontId::proportional(10.0),
                     Color32::WHITE,
-                    0.8,
                 );
-                if bhit.clicked() {
-                    create_draft = true;
+                if ihit.clicked() {
+                    import_clicked = true;
                 }
+                ui.add_space(10.0);
 
-                // ---- Your instances ----
-                ui.add_space(14.0);
-                let (head1, _) = ui.allocate_exact_size(Vec2::new(inner_w, 18.0), Sense::hover());
+                // ---- INSTALLED ----
+                let (h1, _) = ui.allocate_exact_size(Vec2::new(inner_w, 18.0), Sense::hover());
                 let hp = ui.painter().with_clip_rect(area);
-                let lw = display_text_width(&hp, "YOUR INSTANCES", display_font(9.5), 1.4);
                 paint_display_text(
                     &hp,
-                    head1.left() + 1.0,
-                    head1.top() + 2.0,
-                    "YOUR INSTANCES",
+                    h1.left() + 1.0,
+                    h1.top() + 2.0,
+                    "INSTALLED",
                     display_font(9.5),
                     v_light(),
                     1.4,
                 );
-                hp.text(
-                    egui::pos2(head1.left() + lw + 12.0, head1.top() + 9.0),
-                    Align2::LEFT_CENTER,
-                    format!("{} installed", self.instances.len()),
-                    FontId::proportional(10.0),
-                    DIM,
-                );
                 ui.add_space(6.0);
-                let inst_cols: usize = 2;
-                let inst_gap = 12.0;
-                let inst_w = (inner_w - (inst_cols - 1) as f32 * inst_gap) / inst_cols as f32;
-                let listed = self.instances.clone();
-                let icon_colors: [Color32; 6] = [
-                    Color32::from_rgb(34, 211, 238),
-                    Color32::from_rgb(74, 222, 128),
-                    Color32::from_rgb(244, 63, 94),
-                    Color32::from_rgb(166, 255, 0),
-                    Color32::from_rgb(250, 204, 21),
-                    Color32::from_rgb(168, 85, 247),
-                ];
-                let now_s = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_secs())
-                    .unwrap_or(0);
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = Vec2::new(inst_gap, inst_gap);
-                    for (index, item) in listed.iter().enumerate() {
-                        let (rect, response) =
-                            ui.allocate_exact_size(Vec2::new(inst_w, 128.0), Sense::hover());
-                        let ctx = ui.ctx().clone();
-                        let selected = index == self.selected;
-                        let hover = ctx.animate_bool_with_time(
-                            egui::Id::new(("cine-inst-hover", index)),
-                            response.hovered(),
-                            0.15,
-                        );
-                        let custom = self.instance_icon(&ctx, &item.icon_path);
-                        let p = ui.painter().with_clip_rect(area);
-                        let card_r = rect;
-                        let fill = if selected {
-                            Color32::from_rgb(24, 38, 12)
-                        } else {
-                            cx_mix(Color32::from_rgb(30, 84, 146), Color32::from_rgb(25, 30, 25), hover)
-                        };
-                        let border = if selected {
-                            v_main()
-                        } else {
-                            cx_mix(Color32::from_rgb(72, 130, 194), alpha(v_main(), 140), hover)
-                        };
-                        p.rect_filled(card_r, Rounding::ZERO, fill);
-                        p.rect_stroke(card_r, Rounding::ZERO, Stroke::new(if selected { 1.6 } else { 1.0 }, border));
-                        let icon = Rect::from_min_size(card_r.left_top() + Vec2::new(16.0, 16.0), Vec2::splat(44.0));
-                        if let Some(texture) = custom {
-                            rounded_image(&p, &texture, icon, cover_uv(texture.size(), icon), 4.0, Color32::WHITE);
-                        } else {
-                            p.rect_filled(icon, Rounding::ZERO, icon_colors[index % icon_colors.len()]);
-                            cx_bolt(&p, icon.center(), 11.0, Color32::from_rgb(26, 20, 4));
-                        }
-                        let tx = icon.right() + 14.0;
-                        let name = cx_truncate(&p, &item.name, &display_font(14.0), card_r.right() - tx - 78.0);
-                        p.text(egui::pos2(tx, icon.top() + 10.0), Align2::LEFT_CENTER, name, display_font(14.0), Color32::WHITE);
-                        let loader = match item.loader.as_str() {
-                            "ornithe" => "Ornithe",
-                            "vanilla" => "Vanilla",
-                            _ => "Fabric",
-                        };
-                        p.text(
-                            egui::pos2(tx, icon.top() + 30.0),
-                            Align2::LEFT_CENTER,
-                            format!("{} · {}", loader, item.mc_version),
-                            FontId::proportional(10.0),
-                            OBS_TXT2,
-                        );
-                        if selected {
-                            let badge = Rect::from_min_size(egui::pos2(card_r.right() - 72.0, icon.top() + 2.0), Vec2::new(56.0, 20.0));
-                            p.rect_filled(badge, Rounding::ZERO, alpha(v_main(), 30));
-                            p.rect_stroke(badge, Rounding::ZERO, Stroke::new(1.0, v_main()));
-                            p.text(badge.center(), Align2::CENTER_CENTER, "ACTIVE", display_font(7.6), v_main());
-                        }
-                        let last = if item.last_played > 0 {
-                            let days = now_s.saturating_sub(item.last_played) / 86400;
-                            if days == 0 { "Played today".to_string() } else { format!("Played {}d ago", days) }
-                        } else {
-                            "Never played".to_string()
-                        };
-                        let stats = format!("{}   {:.1} h played", last, item.playtime_secs as f32 / 3600.0);
-                        p.text(
-                            egui::pos2(card_r.left() + 16.0, card_r.top() + 78.0),
-                            Align2::LEFT_CENTER,
-                            stats,
-                            FontId::proportional(9.2),
-                            OBS_TXT2,
-                        );
-                        let sel_btn = Rect::from_min_size(
-                            egui::pos2(card_r.left() + 16.0, card_r.bottom() - 40.0),
-                            Vec2::new((card_r.width() * 0.36).clamp(110.0, 190.0), 28.0),
-                        );
-                        let sel_hit = ui.interact(sel_btn, egui::Id::new(("cine-inst-select", index)), Sense::click());
-                        if sel_hit.hovered() {
-                            ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
-                        }
-                        let sh = ctx.animate_bool_with_time(egui::Id::new(("cine-inst-select-h", index)), sel_hit.hovered(), 0.12);
-                        p.rect_filled(sel_btn, Rounding::ZERO, cx_mix(v_main(), v_light(), 0.5 * sh));
-                        p.text(sel_btn.center(), Align2::CENTER_CENTER, "SELECT", display_font(10.0), Color32::from_rgb(26, 20, 4));
-                        if sel_hit.clicked() || response.clicked() {
-                            select_request = Some(index);
-                        }
+                for &index in &unique_installed {
+                    let item = &listed[index];
+                    let (row, resp) = ui.allocate_exact_size(Vec2::new(inner_w, 46.0), Sense::click());
+                    ui.add_space(3.0);
+                    let rp = ui.painter().with_clip_rect(area);
+                    let selected = index == self.selected;
+                    let hover = ui.ctx().animate_bool_with_time(
+                        egui::Id::new(("cine-inst-row-h", index)),
+                        resp.hovered(),
+                        0.12,
+                    );
+                    let fill = cx_mix(
+                        Color32::from_rgba_unmultiplied(255, 255, 255, if selected { 24 } else { 12 }),
+                        Color32::from_rgba_unmultiplied(255, 255, 255, 34),
+                        hover,
+                    );
+                    rp.rect_filled(row, Rounding::same(3.0), fill);
+                    rp.rect_stroke(
+                        row,
+                        Rounding::same(3.0),
+                        Stroke::new(
+                            if selected { 1.4 } else { 1.0 },
+                            if selected {
+                                alpha(v_main(), 210)
+                            } else {
+                                Color32::from_rgba_unmultiplied(255, 255, 255, 26)
+                            },
+                        ),
+                    );
+                    rp.text(
+                        egui::pos2(row.left() + 14.0, row.center().y - 8.0),
+                        Align2::LEFT_CENTER,
+                        cx_truncate(&rp, &item.name, &display_font(11.6), row.width() - 160.0),
+                        display_font(11.8),
+                        Color32::WHITE,
+                    );
+                    let loader = match item.loader.as_str() {
+                        "ornithe" => "Ornithe",
+                        "vanilla" => "Vanilla",
+                        _ => "Fabric",
+                    };
+                    let last = if item.last_played > 0 {
+                        let days = now_s.saturating_sub(item.last_played) / 86400;
+                        if days == 0 { "Played today".to_string() } else { format!("Played {}d ago", days) }
+                    } else {
+                        "Never played".to_string()
+                    };
+                    let sub = format!(
+                        "{} · {} · Release · {:.2} hours played · {}",
+                        item.mc_version,
+                        loader,
+                        item.playtime_secs as f32 / 3600.0,
+                        last
+                    );
+                    rp.text(
+                        egui::pos2(row.left() + 14.0, row.center().y + 9.0),
+                        Align2::LEFT_CENTER,
+                        cx_truncate(&rp, &sub, &FontId::proportional(9.2), row.width() - 130.0),
+                        FontId::proportional(9.4),
+                        Color32::from_rgb(205, 228, 250),
+                    );
+                    let manage = Rect::from_min_size(
+                        egui::pos2(row.right() - 88.0, row.center().y - 14.0),
+                        Vec2::new(76.0, 28.0),
+                    );
+                    let mhit = ui.interact(manage, egui::Id::new(("cine-inst-manage", index)), Sense::click());
+                    if mhit.hovered() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                     }
-                });
+                    let mh = ui.ctx().animate_bool_with_time(
+                        egui::Id::new(("cine-inst-manage-h", index)),
+                        mhit.hovered(),
+                        0.12,
+                    );
+                    rp.rect_filled(
+                        manage,
+                        Rounding::same(3.0),
+                        cx_mix(
+                            Color32::from_rgba_unmultiplied(255, 255, 255, 28),
+                            alpha(v_main(), 210),
+                            mh,
+                        ),
+                    );
+                    rp.text(
+                        manage.center(),
+                        Align2::CENTER_CENTER,
+                        if selected { "Selected" } else { "Manage" },
+                        FontId::proportional(10.0),
+                        if mh > 0.4 { Color32::from_rgb(26, 20, 4) } else { Color32::WHITE },
+                    );
+                    if resp.clicked() || mhit.clicked() {
+                        select_request = Some(index);
+                    }
+                }
+                ui.add_space(12.0);
 
-                // ---- All versions ----
-                ui.add_space(14.0);
-                let (head2, _) = ui.allocate_exact_size(Vec2::new(inner_w, 18.0), Sense::hover());
-                let hp = ui.painter().with_clip_rect(area);
-                let lw2 = display_text_width(&hp, "ALL VERSIONS", display_font(9.5), 1.4);
+                // ---- AVAILABLE header + filter bar ----
+                let (h2, _) = ui.allocate_exact_size(Vec2::new(inner_w, 20.0), Sense::hover());
+                let hp2 = ui.painter().with_clip_rect(area);
                 paint_display_text(
-                    &hp,
-                    head2.left() + 1.0,
-                    head2.top() + 2.0,
-                    "ALL VERSIONS",
+                    &hp2,
+                    h2.left() + 1.0,
+                    h2.top() + 2.0,
+                    "AVAILABLE",
                     display_font(9.5),
                     v_light(),
                     1.4,
                 );
-                hp.text(
-                    egui::pos2(head2.left() + lw2 + 12.0, head2.top() + 9.0),
-                    Align2::LEFT_CENTER,
-                    format!("{} builds", instance::K_VERSIONS.len()),
-                    FontId::proportional(10.0),
-                    DIM,
+                ui.add_space(4.0);
+                let (bar, _) = ui.allocate_exact_size(Vec2::new(inner_w, 36.0), Sense::hover());
+                let bp = ui.painter().with_clip_rect(area);
+                let seg_w = 150.0;
+                let search_w = 236.0;
+                let seg = Rect::from_min_size(
+                    egui::pos2(bar.right() - search_w - seg_w - 12.0, bar.top() + 3.0),
+                    Vec2::new(seg_w, 28.0),
                 );
+                let seg_sel = if self.versions_preview { 1 } else { 0 };
+                if let Some(i) = cx_segment_row(
+                    ui,
+                    &bp,
+                    seg,
+                    "versions-channel",
+                    &["Release", "Preview"],
+                    seg_sel,
+                    9.4,
+                ) {
+                    self.versions_preview = i == 1;
+                }
+                let srect = Rect::from_min_size(
+                    egui::pos2(bar.right() - search_w, bar.top() + 2.0),
+                    Vec2::new(search_w, 32.0),
+                );
+                cx_input_frame(&bp, srect, 4.0);
+                cx_search_icon(&bp, egui::pos2(srect.left() + 16.0, srect.center().y), 5.0, MUTED);
+                ui.scope_builder(egui::UiBuilder::new().max_rect(srect), |ui| {
+                    ui.put(
+                        srect,
+                        egui::TextEdit::singleline(&mut self.versions_query)
+                            .hint_text("Search versions")
+                            .frame(false)
+                            .margin(egui::Margin::symmetric(30.0, 8.0)),
+                    );
+                });
                 ui.add_space(6.0);
-                let ver_cols = ((inner_w / 172.0).floor() as usize).clamp(2, 7);
-                let ver_w = (inner_w - (ver_cols - 1) as f32 * 10.0) / ver_cols as f32;
-                ui.horizontal_wrapped(|ui| {
-                    ui.spacing_mut().item_spacing = Vec2::new(10.0, 10.0);
-                    for version in instance::K_VERSIONS {
-                        let (rect, response) =
-                            ui.allocate_exact_size(Vec2::new(ver_w, 88.0), Sense::click());
-                        let ctx = ui.ctx().clone();
-                        let hover = ctx.animate_bool_with_time(
-                            egui::Id::new(("cine-ver-hover", *version)),
-                            response.hovered(),
-                            0.15,
+
+                // ---- AVAILABLE rows ----
+                let query = self.versions_query.trim().to_lowercase();
+                for version in instance::K_VERSIONS {
+                    if !query.is_empty() && !version.to_lowercase().contains(&query) {
+                        continue;
+                    }
+                    let (row, resp) = ui.allocate_exact_size(Vec2::new(inner_w, 40.0), Sense::hover());
+                    let rp = ui.painter().with_clip_rect(area);
+                    let installed_idx = listed.iter().position(|i| i.mc_version == *version);
+                    let selected = installed_idx.is_some_and(|i| i == self.selected);
+                    let hover = ui.ctx().animate_bool_with_time(
+                        egui::Id::new(("ver-row-h", *version)),
+                        resp.hovered(),
+                        0.12,
+                    );
+                    rp.rect_filled(
+                        row,
+                        Rounding::ZERO,
+                        cx_mix(
+                            Color32::from_rgba_unmultiplied(255, 255, 255, 10),
+                            Color32::from_rgba_unmultiplied(255, 255, 255, 22),
+                            hover,
+                        ),
+                    );
+                    rp.line_segment(
+                        [row.left_bottom(), row.right_bottom()],
+                        Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 20)),
+                    );
+                    if selected {
+                        rp.rect_filled(
+                            Rect::from_min_size(row.min, Vec2::new(3.0, row.height())),
+                            Rounding::ZERO,
+                            v_main(),
                         );
-                        if response.hovered() {
-                            ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
-                        }
-                        let art = version_art_path(version)
-                            .and_then(|path| self.instance_icon(&ctx, &path.to_string_lossy()));
-                        let p = ui.painter().with_clip_rect(Rect::from_min_max(
-                            rect.min - Vec2::new(2.0, 2.0),
-                            rect.max + Vec2::new(2.0, 4.0),
-                        ));
-                        let r = rect.translate(Vec2::new(0.0, -2.0 * hover));
-                        cx_card(
-                            &p,
-                            r,
-                            12.0,
-                            Color32::from_rgba_unmultiplied(22, 66, 114, 225),
-                            cx_mix(BORDER, alpha(v_light(), 200), hover),
-                            if response.hovered() { hover } else { 0.0 },
+                    }
+                    rp.text(
+                        egui::pos2(row.left() + 14.0, row.center().y),
+                        Align2::LEFT_CENTER,
+                        *version,
+                        FontId::proportional(12.0),
+                        Color32::WHITE,
+                    );
+                    let supported = matches!(*version, "26.3" | "1.21.11" | "1.8.9");
+                    if let Some(idx) = installed_idx {
+                        rp.text(
+                            egui::pos2(row.left() + 138.0, row.center().y),
+                            Align2::LEFT_CENTER,
+                            "Installed on this PC",
+                            FontId::proportional(10.2),
+                            Color32::from_rgb(255, 224, 120),
                         );
-                        if let Some(texture) = art {
-                            let base = cover_uv(texture.size(), r);
-                            let zoom = 1.0 - 0.05 * hover;
-                            let c = base.center();
-                            let uv = Rect::from_min_max(
-                                egui::pos2(
-                                    c.x - base.width() * 0.5 * zoom,
-                                    c.y - base.height() * 0.5 * zoom,
-                                ),
-                                egui::pos2(
-                                    c.x + base.width() * 0.5 * zoom,
-                                    c.y + base.height() * 0.5 * zoom,
-                                ),
-                            );
-                            rounded_image(&p, &texture, r, uv, 12.0, Color32::WHITE);
-                        } else {
-                            rounded_gradient(
-                                &p,
-                                r,
-                                12.0,
-                                Color32::from_rgb(40, 40, 50),
-                                Color32::from_rgb(23, 23, 29),
-                                false,
-                            );
+                        let use_btn = Rect::from_min_size(
+                            egui::pos2(row.right() - 88.0, row.center().y - 12.0),
+                            Vec2::new(76.0, 24.0),
+                        );
+                        let uhit = ui.interact(use_btn, egui::Id::new(("ver-use", *version)), Sense::click());
+                        if uhit.hovered() {
+                            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                         }
-                        rounded_gradient(
-                            &p,
-                            Rect::from_min_max(
-                                egui::pos2(r.left(), r.bottom() - 34.0),
-                                r.right_bottom(),
+                        let uh = ui.ctx().animate_bool_with_time(
+                            egui::Id::new(("ver-use-h", *version)),
+                            uhit.hovered(),
+                            0.12,
+                        );
+                        rp.rect_filled(
+                            use_btn,
+                            Rounding::same(3.0),
+                            cx_mix(
+                                Color32::from_rgba_unmultiplied(255, 255, 255, 26),
+                                alpha(v_main(), 220),
+                                uh,
                             ),
-                            12.0,
-                            Color32::TRANSPARENT,
-                            Color32::from_rgba_unmultiplied(8, 5, 16, 150),
-                            false,
                         );
-                        let pill_font = display_font(9.6);
-                        let pw = cx_text_width(&p, version, &pill_font) + 16.0;
-                        let pill = Rect::from_min_size(
-                            r.left_top() + Vec2::new(7.0, 7.0),
-                            Vec2::new(pw, 20.0),
-                        );
-                        p.rect_filled(
-                            pill,
-                            Rounding::same(10.0),
-                            Color32::from_rgba_unmultiplied(10, 30, 58, 185),
-                        );
-                        p.text(
-                            pill.center(),
+                        rp.text(
+                            use_btn.center(),
                             Align2::CENTER_CENTER,
-                            *version,
-                            pill_font,
-                            Color32::WHITE,
+                            if selected { "Selected" } else { "Select" },
+                            FontId::proportional(10.0),
+                            if uh > 0.4 { Color32::from_rgb(26, 20, 4) } else { Color32::WHITE },
                         );
-                        if hover > 0.01 {
-                            let btn = Rect::from_min_size(
-                                egui::pos2(r.right() - 68.0, r.bottom() - 28.0),
-                                Vec2::new(61.0, 22.0),
-                            );
-                            p.rect_filled(
-                                btn,
-                                Rounding::same(8.0),
-                                alpha(v_main(), (235.0 * hover) as u8),
-                            );
-                            p.rect_stroke(
-                                btn,
-                                Rounding::same(8.0),
-                                Stroke::new(1.0, alpha(v_pale(), (120.0 * hover) as u8)),
-                            );
-                            p.text(
-                                btn.center(),
-                                Align2::CENTER_CENTER,
-                                "CREATE",
-                                display_font(8.6),
-                                alpha(Color32::WHITE, (255.0 * hover) as u8),
-                            );
+                        if resp.clicked() || uhit.clicked() {
+                            select_request = Some(idx);
                         }
-                        if response.clicked() {
-                            create_version = Some((*version).to_string());
+                    } else {
+                        rp.text(
+                            egui::pos2(row.left() + 138.0, row.center().y),
+                            Align2::LEFT_CENTER,
+                            if supported {
+                                "Supported by Noxil Client"
+                            } else {
+                                "Not supported by Noxil Client"
+                            },
+                            FontId::proportional(10.2),
+                            if supported {
+                                Color32::from_rgb(255, 232, 150)
+                            } else {
+                                Color32::from_rgb(205, 228, 250)
+                            },
+                        );
+                        let btn = Rect::from_min_size(
+                            egui::pos2(row.right() - 88.0, row.center().y - 12.0),
+                            Vec2::new(76.0, 24.0),
+                        );
+                        let bhit = ui.interact(btn, egui::Id::new(("ver-install", *version)), Sense::click());
+                        if bhit.hovered() {
+                            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                        }
+                        let bh = ui.ctx().animate_bool_with_time(
+                            egui::Id::new(("ver-install-h", *version)),
+                            bhit.hovered(),
+                            0.12,
+                        );
+                        rp.rect_filled(btn, Rounding::same(3.0), cx_mix(v_main(), v_light(), bh));
+                        rp.text(
+                            btn.center(),
+                            Align2::CENTER_CENTER,
+                            "Install",
+                            FontId::proportional(10.6),
+                            Color32::from_rgb(26, 20, 4),
+                        );
+                        if bhit.clicked() {
+                            install_version = Some(*version);
                         }
                     }
-                });
-
+                }
+                ui.add_space(14.0);
             });
-        let _ = &scroll_out;
 
+        if import_clicked {
+            self.toast(
+                Level::Info,
+                "Copy a folder into ~/.local/share/GlacierClient/instances to import it",
+            );
+        }
         if let Some(index) = select_request {
             self.select_instance(index);
         }
-        if create_draft {
-            let version = self.draft.mc_version.clone();
-            let name = if self.draft.name.trim().is_empty() {
-                version.clone()
-            } else {
-                self.draft.name.trim().to_string()
-            };
-            let loader = if self.draft.loader == "ornithe" && version == "1.8.9" {
-                "ornithe"
-            } else if self.draft.loader == "vanilla" {
-                "vanilla"
-            } else {
-                "fabric"
-            };
-            let created = instance::create_instance(&name, &version, "");
-            let mut created = created;
-            created.loader = loader.into();
-            created.save();
-            self.instances = instance::list_instances();
-            if let Some(index) = self
-                .instances
-                .iter()
-                .position(|item| item.name == created.name)
-            {
+        if let Some(version) = install_version {
+            let existing = self.instances.iter().position(|i| i.mc_version == version);
+            if let Some(index) = existing {
                 self.select_instance(index);
-                self.toast(Level::Ok, format!("Created {}", created.name));
-            }
-            self.draft.name.clear();
-        }
-        if let Some(version) = create_version {
-            let created = instance::create_instance(&version, &version, "");
-            created.save();
-            self.instances = instance::list_instances();
-            if let Some(index) = self
-                .instances
-                .iter()
-                .position(|item| item.name == created.name)
-            {
-                self.select_instance(index);
-                self.toast(Level::Ok, format!("Created {}", created.name));
+                self.toast(Level::Info, format!("Selected {}", version));
+            } else {
+                let mut created = instance::create_instance(version, version, "");
+                created.loader = instance::loader_for_version(version);
+                created.renderer = instance::renderer_for_version(version);
+                created.save();
+                self.instances = instance::list_instances();
+                if let Some(index) = self.instances.iter().position(|item| item.name == created.name) {
+                    self.select_instance(index);
+                    self.toast(Level::Ok, format!("Installed {}", version));
+                }
             }
         }
     }
@@ -4674,7 +4600,10 @@ impl App {
 
     pub(super) fn glossy_mods(&mut self, ui: &mut egui::Ui) {
         let inst = self.current();
-        if self.search_version != inst.mc_version || self.search_loader != inst.loader {
+        if self.search_version != inst.mc_version
+            || self.search_loader != inst.loader
+            || self.search_tab != self.tab
+        {
             self.hits.clear();
             self.start_search();
         }
@@ -4773,7 +4702,7 @@ impl App {
         p.text(
             lib_rect.center(),
             Align2::CENTER_CENTER,
-            if lib_active { "Library ✓" } else { "Library" },
+            if lib_active { "Library" } else { "Library" },
             display_font(9.8),
             Color32::WHITE,
         );
@@ -5225,7 +5154,7 @@ impl App {
                             p.text(
                                 button_rect.center(),
                                 Align2::CENTER_CENTER,
-                                "Installed ✓",
+                                "Installed",
                                 display_font(10.8),
                                 Color32::from_rgb(255, 224, 120),
                             );
@@ -5352,9 +5281,9 @@ impl App {
         cx_card(&sp, tab_rect, 0.0, PANEL, BORDER, 0.0);
         let labels_owned: Vec<String> = vec![
             "Skins".to_string(),
-            format!("Cloaks ({}/{})", owned_count, total),
-            "Headwear (0/0)".to_string(),
-            "Backwear (0/0)".to_string(),
+            "Cloaks".to_string(),
+            "Headwear".to_string(),
+            "Backwear".to_string(),
             "Pets".to_string(),
         ];
         let labels: Vec<&str> = labels_owned.iter().map(|s| s.as_str()).collect();
@@ -5437,42 +5366,43 @@ impl App {
                     // ---------------- SKINS ----------------
                     let p = ui.painter().with_clip_rect(content);
                     let base = egui::pos2(content.left() + 4.0, content.top() + 6.0);
-                    let upload = Rect::from_min_size(base, Vec2::new(238.0, 262.0));
+                    let card_h = 230.0;
+                    let upload = Rect::from_min_size(base, Vec2::new(190.0, card_h));
                     cx_card(&p, upload, 0.0, PANEL, BORDER, 0.0);
                     let tile = Rect::from_min_size(
-                        upload.min + Vec2::new(14.0, 14.0),
-                        Vec2::new(upload.width() - 28.0, 136.0),
+                        upload.min + Vec2::new(12.0, 12.0),
+                        Vec2::new(upload.width() - 24.0, 110.0),
                     );
-                    p.rect_filled(tile, Rounding::same(8.0), alpha(v_main(), 26));
+                    p.rect_filled(tile, Rounding::same(8.0), Color32::from_rgba_unmultiplied(255, 255, 255, 22));
                     p.rect_stroke(tile, Rounding::same(8.0), Stroke::new(1.0, alpha(v_light(), 90)));
                     let tc = tile.center();
-                    p.line_segment([egui::pos2(tc.x - 13.0, tc.y), egui::pos2(tc.x + 13.0, tc.y)], Stroke::new(2.4, Color32::WHITE));
-                    p.line_segment([egui::pos2(tc.x, tc.y - 13.0), egui::pos2(tc.x, tc.y + 13.0)], Stroke::new(2.4, Color32::WHITE));
-                    p.text(egui::pos2(upload.left() + 16.0, upload.top() + 172.0), Align2::LEFT_CENTER, "Upload a skin", display_font(11.0), Color32::WHITE);
-                    p.text(egui::pos2(upload.left() + 16.0, upload.top() + 194.0), Align2::LEFT_CENTER, "A PNG, 64x32, 64x64 or 128x128", FontId::proportional(8.8), MUTED);
-                    let choose = Rect::from_min_size(egui::pos2(upload.left() + 14.0, upload.bottom() - 44.0), Vec2::new(112.0, 30.0));
+                    p.line_segment([egui::pos2(tc.x - 12.0, tc.y), egui::pos2(tc.x + 12.0, tc.y)], Stroke::new(2.2, Color32::WHITE));
+                    p.line_segment([egui::pos2(tc.x, tc.y - 12.0), egui::pos2(tc.x, tc.y + 12.0)], Stroke::new(2.2, Color32::WHITE));
+                    p.text(egui::pos2(upload.left() + 14.0, upload.top() + 142.0), Align2::LEFT_CENTER, "Upload a skin", display_font(10.4), Color32::WHITE);
+                    p.text(egui::pos2(upload.left() + 14.0, upload.top() + 160.0), Align2::LEFT_CENTER, "PNG, 64x32, 64x64 or 128x128", FontId::proportional(8.4), MUTED);
+                    let choose = Rect::from_min_size(egui::pos2(upload.left() + 14.0, upload.bottom() - 42.0), Vec2::new(104.0, 28.0));
                     let chit = ui.interact(choose, egui::Id::new("looks-choose-skin"), Sense::click());
                     if chit.hovered() {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                     }
                     let cho = ui.ctx().animate_bool_with_time(egui::Id::new("looks-choose-hov"), chit.hovered(), 0.12);
-                    p.rect_filled(choose, Rounding::ZERO, cx_mix(v_main(), v_light(), 0.5 * cho));
-                    p.text(choose.center(), Align2::CENTER_CENTER, "CHOOSE FILE", display_font(8.2), Color32::from_rgb(26, 20, 4));
+                    p.rect_filled(choose, Rounding::same(3.0), cx_mix(v_main(), v_light(), 0.5 * cho));
+                    p.text(choose.center(), Align2::CENTER_CENTER, "CHOOSE FILE", display_font(8.0), Color32::from_rgb(26, 20, 4));
                     if chit.clicked() {
                         self.pick_skin();
                     }
 
                     let preview = Rect::from_min_size(
                         egui::pos2(upload.right() + 12.0, base.y),
-                        Vec2::new(360.0, 262.0),
+                        Vec2::new(300.0, card_h),
                     );
                     cx_card(&p, preview, 0.0, PANEL, BORDER, 0.0);
-                    p.text(egui::pos2(preview.left() + 16.0, preview.top() + 20.0), Align2::LEFT_CENTER, "YOUR SKIN", display_font(8.8), v_light());
-                    let feet = egui::pos2(preview.center().x, preview.center().y + 2.0);
+                    p.text(egui::pos2(preview.left() + 14.0, preview.top() + 18.0), Align2::LEFT_CENTER, "YOUR SKIN", display_font(8.8), v_light());
+                    let feet = egui::pos2(preview.center().x, preview.center().y + 4.0);
                     cx_skin_3d(
                         &p,
                         feet,
-                        150.0,
+                        132.0,
                         self.skin.as_ref(),
                         self.head.as_ref(),
                         -0.28 + (self.time * 0.6).sin() * 0.18,
@@ -5497,11 +5427,104 @@ impl App {
                         if self.skin_slim { "Slim" } else { "Classic" }
                     );
                     p.text(
-                        egui::pos2(preview.right() - 14.0, preview.bottom() - 16.0),
-                        Align2::RIGHT_CENTER,
-                        cx_truncate(&p, &info, &FontId::proportional(8.8), preview.width() - 28.0),
-                        FontId::proportional(8.8),
-                        MUTED,
+                        egui::pos2(preview.center().x, preview.bottom() - 14.0),
+                        Align2::CENTER_CENTER,
+                        cx_truncate(&p, &info, &FontId::proportional(8.4), preview.width() - 20.0),
+                        FontId::proportional(8.4),
+                        Color32::from_rgb(205, 228, 250),
+                    );
+
+                    // ---- Skin from a PNG link or from a player name ----
+                    let src_x = preview.right() + 12.0;
+                    let src_w = (content.right() - src_x - 2.0).max(260.0);
+                    let src_card = Rect::from_min_size(egui::pos2(src_x, base.y), Vec2::new(src_w, card_h));
+                    cx_card(&p, src_card, 0.0, PANEL, BORDER, 0.0);
+                    p.text(
+                        egui::pos2(src_card.left() + 14.0, src_card.top() + 18.0),
+                        Align2::LEFT_CENTER,
+                        "SKIN FROM LINK OR PLAYER NAME",
+                        display_font(8.8),
+                        v_light(),
+                    );
+                    let col_w = ((src_card.width() - 42.0) * 0.5).max(110.0);
+                    let lx = src_card.left() + 14.0;
+                    let rx = lx + col_w + 14.0;
+                    p.text(
+                        egui::pos2(lx + 2.0, src_card.top() + 42.0),
+                        Align2::LEFT_CENTER,
+                        "Skin link (PNG URL)",
+                        FontId::proportional(9.0),
+                        Color32::from_rgb(205, 228, 250),
+                    );
+                    let url_rect = Rect::from_min_size(
+                        egui::pos2(lx, src_card.top() + 50.0),
+                        Vec2::new(col_w, 30.0),
+                    );
+                    cx_input_frame(&p, url_rect, 5.0);
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(url_rect), |ui| {
+                        ui.put(
+                            url_rect,
+                            egui::TextEdit::singleline(&mut self.skin_link_input)
+                                .hint_text("https://.../skin.png")
+                                .frame(false)
+                                .margin(egui::Margin::symmetric(9.0, 6.0)),
+                        );
+                    });
+                    let load_link = Rect::from_min_size(
+                        egui::pos2(lx, src_card.top() + 86.0),
+                        Vec2::new(108.0, 26.0),
+                    );
+                    let llhit = ui.interact(load_link, egui::Id::new("looks-load-link"), Sense::click());
+                    if llhit.hovered() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
+                    let llh = ui.ctx().animate_bool_with_time(egui::Id::new("looks-load-link-h"), llhit.hovered(), 0.12);
+                    p.rect_filled(load_link, Rounding::same(3.0), cx_mix(v_main(), v_light(), 0.5 * llh));
+                    p.text(load_link.center(), Align2::CENTER_CENTER, "LOAD LINK", display_font(8.0), Color32::from_rgb(26, 20, 4));
+                    if llhit.clicked() {
+                        self.load_skin_from_link();
+                    }
+                    p.text(
+                        egui::pos2(rx + 2.0, src_card.top() + 131.0),
+                        Align2::LEFT_CENTER,
+                        "Player name",
+                        FontId::proportional(9.0),
+                        Color32::from_rgb(205, 228, 250),
+                    );
+                    let name_rect = Rect::from_min_size(
+                        egui::pos2(rx, src_card.top() + 139.0),
+                        Vec2::new(col_w, 30.0),
+                    );
+                    cx_input_frame(&p, name_rect, 5.0);
+                    ui.scope_builder(egui::UiBuilder::new().max_rect(name_rect), |ui| {
+                        ui.put(
+                            name_rect,
+                            egui::TextEdit::singleline(&mut self.skin_name_input)
+                                .hint_text("Notch")
+                                .frame(false)
+                                .margin(egui::Margin::symmetric(9.0, 6.0)),
+                        );
+                    });
+                    let load_name = Rect::from_min_size(
+                        egui::pos2(rx, src_card.top() + 175.0),
+                        Vec2::new(108.0, 26.0),
+                    );
+                    let lnhit = ui.interact(load_name, egui::Id::new("looks-load-name"), Sense::click());
+                    if lnhit.hovered() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+                    }
+                    let lnh = ui.ctx().animate_bool_with_time(egui::Id::new("looks-load-name-h"), lnhit.hovered(), 0.12);
+                    p.rect_filled(load_name, Rounding::same(3.0), cx_mix(v_main(), v_light(), 0.5 * lnh));
+                    p.text(load_name.center(), Align2::CENTER_CENTER, "LOAD PLAYER", display_font(8.0), Color32::from_rgb(26, 20, 4));
+                    if lnhit.clicked() {
+                        self.load_skin_from_name();
+                    }
+                    p.text(
+                        egui::pos2(lx + 2.0, src_card.top() + 214.0),
+                        Align2::LEFT_CENTER,
+                        "Applies at once and is saved on this PC",
+                        FontId::proportional(8.4),
+                        Color32::from_rgb(205, 228, 250),
                     );
                     ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
                 }
@@ -6386,7 +6409,7 @@ impl App {
             0.14,
         );
         let label = if equipped {
-            "Equipped ✓ · Remove".to_string()
+            "Equipped · Remove".to_string()
         } else if owned {
             "Equip cape".to_string()
         } else {

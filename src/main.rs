@@ -2368,6 +2368,7 @@ enum Msg {
     BackgroundPicked(std::path::PathBuf),
     BackgroundVideoDecoded(std::path::PathBuf, Vec<Vec<u8>>),
     SkinPicked(std::path::PathBuf),
+    SkinRemote(Result<Vec<u8>, String>),
     SkinUploadDone(Result<(), String>),
     CapePicked(std::path::PathBuf),
     InstanceIconPicked(usize, std::path::PathBuf),
@@ -3492,6 +3493,14 @@ struct App {
     profile_menu: bool,
     /// Home launch button version dropdown open.
     version_menu: bool,
+    /// Tab the current Modrinth results belong to.
+    search_tab: usize,
+    /// Cosmetics: custom skin from link or player name.
+    skin_link_input: String,
+    skin_name_input: String,
+    /// Versions page: search text and Release/Preview filter.
+    versions_query: String,
+    versions_preview: bool,
     head: Option<egui::TextureHandle>,
     logo: Option<egui::TextureHandle>,
     /// Thumbnails of the news cards on Home.
@@ -4031,6 +4040,11 @@ impl App {
             accounts_open: false,
             profile_menu: false,
             version_menu: false,
+            search_tab: 0,
+            skin_link_input: String::new(),
+            skin_name_input: String::new(),
+            versions_query: String::new(),
+            versions_preview: false,
             head: None,
             logo,
             news_images,
@@ -4879,6 +4893,7 @@ impl App {
         let inst = self.current();
         self.search_version = inst.mc_version.clone();
         self.search_loader = inst.loader.clone();
+        self.search_tab = self.tab;
         let project_type = match self.tab {
             1 => "modpack",
             2 => "resourcepack",
@@ -5966,7 +5981,11 @@ impl App {
         let name = hit.name.clone();
         let project = hit.id.clone();
         let version = inst.mc_version.clone();
-        let loader = inst.loader.clone();
+        let loader = if self.tab == 2 || self.tab == 3 {
+            String::new()
+        } else {
+            inst.loader.clone()
+        };
         std::thread::spawn(
             move || match modrinth::latest_file(&project, &version, &loader) {
                 Ok(file) => {
@@ -6037,6 +6056,21 @@ impl App {
                 Msg::SkinPicked(path) => {
                     self.apply_local_skin(ctx, path);
                 }
+                Msg::SkinRemote(result) => match result {
+                    Ok(bytes) => {
+                        let dir = paths::data_dir().join("skins");
+                        let _ = std::fs::create_dir_all(&dir);
+                        let path = dir.join("custom.png");
+                        if std::fs::write(&path, &bytes).is_ok() {
+                            self.apply_local_skin(ctx, path);
+                        } else {
+                            self.toast(Level::Warn, "Could not save the downloaded skin");
+                        }
+                    }
+                    Err(error) => {
+                        self.toast(Level::Warn, format!("Skin load failed: {}", error));
+                    }
+                },
                 Msg::SkinUploadDone(Ok(())) => {
                     self.toast(
                         Level::Ok,
@@ -19772,6 +19806,45 @@ Report: {}",
             if let Some(path) = picked {
                 let _ = tx.send(Msg::SkinPicked(path));
             }
+        });
+    }
+
+    fn load_skin_from_link(&mut self) {
+        let raw = self.skin_link_input.trim().to_string();
+        if raw.is_empty() {
+            self.toast(Level::Warn, "Paste a skin PNG link first");
+            return;
+        }
+        let url = if raw.starts_with("http://") || raw.starts_with("https://") {
+            raw
+        } else {
+            format!("https://{}", raw)
+        };
+        let tx = self.tx.clone();
+        self.toast(Level::Info, "Loading skin from link…");
+        std::thread::spawn(move || {
+            let result = http::get_bytes(&url);
+            let _ = tx.send(Msg::SkinRemote(result));
+        });
+    }
+
+    fn load_skin_from_name(&mut self) {
+        let name = self.skin_name_input.trim().to_string();
+        if name.is_empty() {
+            self.toast(Level::Warn, "Type a player name first");
+            return;
+        }
+        let tx = self.tx.clone();
+        self.toast(Level::Info, format!("Looking up {}…", name));
+        std::thread::spawn(move || {
+            let result = auth::live_skin(&name).and_then(|(_, url)| {
+                if url.trim().is_empty() {
+                    Err("That player has no skin".to_string())
+                } else {
+                    http::get_bytes(&url)
+                }
+            });
+            let _ = tx.send(Msg::SkinRemote(result));
         });
     }
 

@@ -220,7 +220,10 @@ pub fn search(
         facets.push_str(&format!(",[\"versions:{}\"]", version));
     }
     let loaders = loaders_for(loader);
-    if !loaders.is_empty() {
+    // Resource packs and shaders are not tied to a mod loader: adding a
+    // "categories:fabric" facet would hide every one of them.
+    let loader_matters = !matches!(project_type, "resourcepack" | "shader");
+    if !loaders.is_empty() && loader_matters {
         let categories: Vec<String> = loaders
             .iter()
             .map(|l| format!("categories:{}", l))
