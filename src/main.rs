@@ -56,28 +56,28 @@ fn theme_pick(standard: Color32, winter: Color32) -> Color32 {
 }
 
 fn theme_bg() -> Color32 {
-    Color32::from_rgb(10, 13, 10)
+    Color32::from_rgb(34, 92, 160)
 }
 fn theme_sidebar() -> Color32 {
-    Color32::from_rgb(13, 16, 13)
+    Color32::from_rgb(15, 44, 82)
 }
 fn theme_card() -> Color32 {
-    Color32::from_rgb(20, 24, 20)
+    Color32::from_rgb(30, 84, 146)
 }
 fn theme_card_hover() -> Color32 {
-    lerp_color(Color32::from_rgb(28, 34, 28), theme_violet(), 0.10)
+    lerp_color(Color32::from_rgb(44, 104, 170), theme_violet(), 0.10)
 }
 fn theme_line() -> Color32 {
-    Color32::from_rgb(32, 37, 32)
+    Color32::from_rgb(72, 130, 194)
 }
 fn theme_text() -> Color32 {
-    Color32::from_rgb(242, 246, 238)
+    Color32::from_rgb(244, 249, 255)
 }
 fn theme_muted() -> Color32 {
-    Color32::from_rgb(139, 149, 139)
+    Color32::from_rgb(198, 222, 248)
 }
 fn theme_dim() -> Color32 {
-    Color32::from_rgb(94, 103, 94)
+    Color32::from_rgb(152, 186, 226)
 }
 /// Selectable accent themes. 0 = Blue (default), 1 = Sunrise, 2 = Emerald,
 /// 3 = Ocean, 4 = Crimson, 5 = Mono.
@@ -91,7 +91,7 @@ pub fn accent_theme_index() -> u8 {
     ACCENT_THEME.load(Ordering::Relaxed)
 }
 
-pub const ACCENT_THEME_NAMES: [&str; 6] = ["Lime", "Sunrise", "Emerald", "Mono", "Crimson", "Violet"];
+pub const ACCENT_THEME_NAMES: [&str; 6] = ["Gold", "Sunrise", "Emerald", "Mono", "Crimson", "Violet"];
 
 fn accent_pair(index: u8) -> (Color32, Color32) {
     match index {
@@ -100,7 +100,7 @@ fn accent_pair(index: u8) -> (Color32, Color32) {
         3 => (Color32::from_rgb(112, 116, 128), Color32::from_rgb(158, 162, 174)),
         4 => (Color32::from_rgb(239, 68, 68), Color32::from_rgb(248, 113, 113)),
         5 => (Color32::from_rgb(139, 92, 246), Color32::from_rgb(168, 85, 247)),
-        _ => (Color32::from_rgb(166, 255, 0), Color32::from_rgb(200, 255, 96)),
+        _ => (Color32::from_rgb(245, 184, 0), Color32::from_rgb(255, 216, 64)),
     }
 }
 
@@ -4097,7 +4097,7 @@ impl App {
             config_open: false,
             instance_picker: false,
             skin_editor_open: false,
-            looks_tab: if std::env::var("NOXIL_LOOKS_TAB").map(|v| v == "community").unwrap_or(false) { 1 } else { 0 },
+            looks_tab: if std::env::var("NOXIL_LOOKS_TAB").map(|v| v == "community").unwrap_or(false) { 5 } else if std::env::var("NOXIL_LOOKS_TAB").map(|v| v == "cloaks").unwrap_or(false) { 1 } else { 0 },
             edition: if std::env::var("NOXIL_EDITION").map(|v| v == "bedrock").unwrap_or(false) { 1 } else { 0 },
             more_menu_open: false,
             skin_editor: skinedit::SkinEditor::default(),
@@ -25410,9 +25410,11 @@ fn install_fonts(ctx: &egui::Context) {
         egui::FontFamily::Name("arial-bold".into()),
         vec!["arial-bold".to_owned()],
     );
+    // Minecraft Ten (the blocky game face from the reference launcher) drives
+    // every heading and the brand wordmark.
     fonts.font_data.insert(
         "display".to_owned(),
-        egui::FontData::from_static(include_bytes!("../assets/InterDisplay-ExtraBold.otf")).into(),
+        egui::FontData::from_static(include_bytes!("../assets/MinecraftTen.ttf")).into(),
     );
     fonts.families.insert(
         egui::FontFamily::Name("display".into()),
@@ -25449,14 +25451,14 @@ fn style(ctx: &egui::Context) {
     let mut visuals = egui::Visuals::dark();
     visuals.panel_fill = theme_bg();
     visuals.window_fill = theme_card();
-    visuals.extreme_bg_color = Color32::from_rgba_unmultiplied(10, 10, 13, 235);
+    visuals.extreme_bg_color = Color32::from_rgba_unmultiplied(16, 48, 90, 235);
     visuals.faint_bg_color = theme_card();
     visuals.override_text_color = Some(theme_text());
     visuals.selection.bg_fill = alpha(theme_accent(), 96);
     visuals.selection.stroke = Stroke::new(1.0, theme_violet_light());
     let widget_round = Rounding::same(12.0);
-    let glass = Color32::from_rgba_unmultiplied(24, 24, 30, 240);
-    let glass_hover = lerp_color(Color32::from_rgb(34, 34, 41), theme_violet(), 0.18);
+    let glass = Color32::from_rgba_unmultiplied(28, 78, 138, 240);
+    let glass_hover = lerp_color(Color32::from_rgb(42, 98, 162), theme_violet(), 0.18);
     visuals.widgets.noninteractive.bg_fill = glass;
     visuals.widgets.noninteractive.bg_stroke =
         Stroke::new(1.0, alpha(theme_violet_light(), 38));

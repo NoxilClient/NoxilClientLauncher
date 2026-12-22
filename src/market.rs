@@ -845,6 +845,8 @@ pub struct MarketApp {
     pub rx: Receiver<MarketMsg>,
     pub editor: CapeEditor,
     pub textures: HashMap<u64, egui::TextureHandle>,
+    /// Animated filmstrip previews: (texture of the whole strip, frames, delay ms).
+    pub anim_textures: HashMap<u64, (egui::TextureHandle, usize, u32)>,
     pub admin_badge: usize,
     /// Open reject dialog: (cape id, cape name, author name, typed reason).
     pub reject_dialog: Option<(u64, String, String, String)>,
@@ -867,6 +869,7 @@ impl MarketApp {
             rx,
             editor: CapeEditor::new(),
             textures: HashMap::new(),
+            anim_textures: HashMap::new(),
             admin_badge: 0,
             reject_dialog: None,
             seen_reasons: HashMap::new(),
@@ -881,6 +884,45 @@ impl MarketApp {
         self.last_fetch = now;
         self.next_fetch = now + 6.0;
         spawn_refresh(self.tx.clone(), clean_uuid(uuid));
+    }
+
+    /// Animated preview of a listing: returns the full filmstrip texture and
+    /// the UV rect of the frame to show at `time`. None for static capes.
+    pub fn listing_anim(
+        &mut self,
+        ctx: &egui::Context,
+        cape: &Listing,
+        time: f32,
+    ) -> Option<(egui::TextureHandle, egui::Rect)> {
+        if !self.anim_textures.contains_key(&cape.id) {
+            let bytes = b64_decode(&cape.png)?;
+            let (pixels, w, h) = png_image(&bytes)?;
+            if w != ANIM_W || h < ANIM_FRAME_H * ANIM_MIN_FRAMES || h % ANIM_FRAME_H != 0 {
+                return None;
+            }
+            let frames = h / ANIM_FRAME_H;
+            let tail = String::from_utf8_lossy(&bytes[bytes.len().saturating_sub(48)..]);
+            let delay = tail
+                .rfind("NOXILMS=")
+                .and_then(|i| tail[i + 8..].trim().parse::<u32>().ok())
+                .unwrap_or(100)
+                .clamp(40, 1200);
+            let image = egui::ColorImage::from_rgba_unmultiplied([w, h], &pixels);
+            let handle = ctx.load_texture(
+                format!("noxil-cape-anim-{}", cape.id),
+                image,
+                egui::TextureOptions::LINEAR,
+            );
+            self.anim_textures.insert(cape.id, (handle, frames, delay));
+        }
+        let (handle, frames, delay) = self.anim_textures.get(&cape.id)?;
+        let frame = ((time * 1000.0 / *delay as f32) as usize) % frames.max(&1);
+        let t0 = frame as f32 / *frames as f32;
+        let t1 = (frame + 1) as f32 / *frames as f32;
+        Some((
+            handle.clone(),
+            egui::Rect::from_min_max(egui::pos2(0.0, t0), egui::pos2(1.0, t1)),
+        ))
     }
 
     /// Cached texture of a listing (decoded lazily from its base64 PNG).
@@ -960,6 +1002,7 @@ impl App {
             self.market.uuid = uuid.clone();
             self.market.state = None;
             self.market.textures.clear();
+            self.market.anim_textures.clear();
             self.market.admin_badge = 0;
             self.market.reject_dialog = None;
             self.market.next_fetch = 0.0;
