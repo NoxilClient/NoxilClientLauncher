@@ -5606,13 +5606,14 @@ impl App {
                                         );
                                         let is_owned = owned_ids.contains(&cape.id)
                                             || market::clean_uuid(&cape.author_uuid) == uuid;
+                                        let is_equipped = self.slot_equipped(cape);
                                         self.market_card(
                                             ui,
                                             &sp,
                                             card,
                                             cape,
                                             is_owned,
-                                            equipped == Some(cape.id),
+                                            is_equipped,
                                             coins,
                                             &uuid,
                                             is_admin,
@@ -5635,25 +5636,30 @@ impl App {
                                 }
                             }
                             MarketAct::Equip(id) => {
-                                if !self.market.busy {
-                                    let png = state
-                                        .as_ref()
-                                        .and_then(|s| s.listings.iter().find(|l| l.id == id))
-                                        .and_then(|l| market::b64_decode(&l.png));
-                                    self.market.busy = true;
-                                    market::spawn_equip(self.market.tx.clone(), uuid.clone(), id, png);
+                                if let Some(listing) = state
+                                    .as_ref()
+                                    .and_then(|s| s.listings.iter().find(|l| l.id == id))
+                                    .cloned()
+                                {
+                                    if let Some(bytes) = market::b64_decode(&listing.png) {
+                                        self.equip_local(&listing, &bytes);
+                                        market::spawn_equip(
+                                            self.market.tx.clone(),
+                                            uuid.clone(),
+                                            id,
+                                            Some(bytes),
+                                        );
+                                    }
                                 }
                             }
-                            MarketAct::Unequip => {
-                                if !self.market.busy {
-                                    self.market.busy = true;
-                                    market::spawn_equip(
-                                        self.market.tx.clone(),
-                                        uuid.clone(),
-                                        0,
-                                        None,
-                                    );
-                                }
+                            MarketAct::Unequip(id) => {
+                                self.unequip_local(id);
+                                market::spawn_equip(
+                                    self.market.tx.clone(),
+                                    uuid.clone(),
+                                    0,
+                                    None,
+                                );
                             }
                             _ => {}
                         }
@@ -6239,7 +6245,8 @@ fn preview_wings(painter: &egui::Painter, prev: Rect, style: &str, time: f32) {
 fn preview_pet(painter: &egui::Painter, prev: Rect, style: &str, time: f32) {
     let k = (prev.width() / 66.0).min(prev.height() / 108.0) * 0.92;
     let bob = (time * 2.1).sin() * 2.0;
-    let c = egui::pos2(prev.center().x, prev.center().y + bob);
+    let shift_x = if style.contains("trex") || style.contains("t-rex") { -1.0 } else { 0.0 };
+    let c = egui::pos2(prev.center().x + shift_x, prev.center().y + bob);
     let pt = |x: f32, y: f32| egui::pos2(c.x + x * k, c.y + y * k);
     let shade = |rgb: (u8, u8, u8), f: f32| -> Color32 {
         Color32::from_rgb(
@@ -6296,35 +6303,62 @@ fn preview_pet(painter: &egui::Painter, prev: Rect, style: &str, time: f32) {
     let white = Color32::WHITE;
     let black = Color32::from_rgb(17, 17, 17);
     if style.contains("trex") || style.contains("t-rex") {
-        let body = (76, 196, 90);
-        let belly = Color32::from_rgb(217, 242, 168);
-        let dark = (47, 138, 64);
-        let spike = (255, 216, 74);
-        let pink = Color32::from_rgb(255, 154, 168);
-        let wag = (time * 3.0).sin() * 1.5;
-        block(18.0 + wag, 8.0, 9.0, 9.0, 6.0, body);
-        block(24.0 + wag, 9.0, 7.0, 7.0, 4.0, body);
-        block(-9.0, 20.0, 9.0, 11.0, 6.0, body);
-        block(3.0, 20.0, 9.0, 11.0, 6.0, body);
-        block(-8.0, 0.0, 22.0, 22.0, 10.0, body);
-        face(-6.0, 4.0, 13.0, 12.0, belly, 2.0);
-        block(-17.0, 4.0, 5.0, 5.0, 4.0, dark);
-        block(11.0, 4.0, 5.0, 5.0, 4.0, dark);
-        // big cute head (to the left)
-        block(-22.0, -15.0, 28.0, 21.0, 11.0, body);
-        block(-30.0, -8.0, 12.0, 10.0, 8.0, body);
-        face(-26.0, -2.0, 10.0, 3.0, belly, 1.0);
-        // big eyes
-        face(-19.0, -11.0, 9.0, 9.0, white, 3.0);
-        face(-4.0, -11.0, 9.0, 9.0, white, 3.0);
-        face(-16.0, -9.0, 4.5, 5.0, black, 1.5);
-        face(-1.0, -9.0, 4.5, 5.0, black, 1.5);
-        face(-24.0, -2.0, 4.0, 3.0, pink, 1.0);
-        face(3.0, -2.0, 4.0, 3.0, pink, 1.0);
-        // golden spikes
-        block(-10.0, -23.0, 5.0, 6.0, 4.0, spike);
-        block(-8.0, 2.0, 5.0, 5.0, 4.0, spike);
-        block(18.0 + wag, 6.0, 4.0, 5.0, 3.0, spike);
+        let body = (143, 191, 106);
+        let body2 = (127, 175, 90);
+        let belly = Color32::from_rgb(201, 219, 160);
+        let stripe = (94, 138, 70);
+        let dark = (78, 122, 58);
+        let eye_c = Color32::from_rgb(36, 26, 38);
+        let mouth = Color32::from_rgb(181, 58, 58);
+        let tongue = Color32::from_rgb(224, 106, 106);
+        let teeth = Color32::from_rgb(242, 242, 230);
+        let claw = Color32::from_rgb(237, 230, 200);
+        let wag = (time * 4.0).sin() * 1.5;
+        // striped tail behind
+        block(30.0 + wag * 2.2, 16.0, 10.0, 9.0, 6.0, body2);
+        block(21.0 + wag * 1.6, 12.0, 14.0, 12.0, 7.0, body);
+        block(10.0 + wag * 0.8, 8.0, 18.0, 16.0, 9.0, body);
+        face(22.0 + wag * 1.6, 12.0, 4.0, 12.0, preview_mix(stripe, (255, 255, 255), 0.05), 0.0);
+        face(12.0 + wag * 0.8, 8.0, 4.0, 16.0, preview_mix(stripe, (255, 255, 255), 0.05), 0.0);
+        // legs, feet and little claws
+        block(-11.0, 24.0, 9.0, 8.0, 6.0, body2);
+        block(2.0, 24.0, 9.0, 8.0, 6.0, body2);
+        block(-12.0, 30.0, 11.0, 4.0, 5.0, body);
+        block(1.0, 30.0, 11.0, 4.0, 5.0, body);
+        face(-12.0, 31.0, 2.0, 2.0, claw, 1.0);
+        face(-8.0, 31.0, 2.0, 2.0, claw, 1.0);
+        face(2.0, 31.0, 2.0, 2.0, claw, 1.0);
+        face(6.0, 31.0, 2.0, 2.0, claw, 1.0);
+        // body + belly + back stripe
+        block(-12.0, 2.0, 24.0, 24.0, 10.0, body);
+        face(-9.0, 9.0, 15.0, 13.0, belly, 3.0);
+        face(-12.0, 2.0, 24.0, 3.0, preview_mix(stripe, (255, 255, 255), 0.05), 0.0);
+        // tiny arms with claws
+        block(-17.0, 10.0, 5.0, 5.0, 5.0, dark);
+        block(11.0, 10.0, 5.0, 5.0, 5.0, dark);
+        face(-18.0, 12.0, 3.0, 2.0, claw, 1.0);
+        face(14.0, 12.0, 3.0, 2.0, claw, 1.0);
+        // neck + big head
+        block(-8.0, -5.0, 16.0, 10.0, 8.0, body);
+        block(-20.0, -27.0, 30.0, 22.0, 11.0, body);
+        face(-15.0, -27.0, 8.0, 3.0, preview_mix(stripe, (255, 255, 255), 0.05), 0.0);
+        // upper snout + nostrils
+        block(-30.0, -19.0, 16.0, 10.0, 8.0, body);
+        face(-27.0, -18.0, 2.0, 2.0, preview_mix(dark, (255, 255, 255), 0.05), 1.0);
+        // open red mouth with tongue, lower jaw and white teeth
+        block(-27.0, -8.0, 14.0, 4.0, 6.0, (201, 219, 160));
+        face(-28.0, -11.0, 14.0, 3.0, mouth, 1.0);
+        face(-24.0, -10.0, 6.0, 2.0, tongue, 1.0);
+        face(-26.0, -12.0, 2.0, 2.0, teeth, 0.5);
+        face(-21.0, -12.0, 2.0, 2.0, teeth, 0.5);
+        face(-16.0, -12.0, 2.0, 2.0, teeth, 0.5);
+        face(-24.0, -8.0, 2.0, 2.0, teeth, 0.5);
+        face(-18.0, -8.0, 2.0, 2.0, teeth, 0.5);
+        // big dark eyes with a white glint
+        face(-17.0, -23.0, 6.0, 6.0, eye_c, 2.0);
+        face(-5.0, -23.0, 6.0, 6.0, eye_c, 2.0);
+        face(-15.5, -22.0, 2.2, 2.2, white, 1.0);
+        face(-3.5, -22.0, 2.2, 2.2, white, 1.0);
     } else {
         let is_cat = style.contains("cat");
         let body = if is_cat { (224, 138, 60) } else { (176, 122, 69) };
@@ -6377,7 +6411,7 @@ fn is_store_listing(l: &market::Listing) -> bool {
 enum MarketAct {
     Buy(u64),
     Equip(u64),
-    Unequip,
+    Unequip(u64),
     Delete(u64),
     Review(u64, bool),
     Submit,
@@ -6818,7 +6852,7 @@ impl App {
         );
         if hit.clicked() {
             if equipped {
-                acts.push(MarketAct::Unequip);
+                acts.push(MarketAct::Unequip(cape.id));
             } else if owned {
                 acts.push(MarketAct::Equip(cape.id));
             } else if !short {
@@ -6994,7 +7028,7 @@ impl App {
                                     );
                                     let is_owned = owned_ids.contains(&cape.id)
                                         || market::clean_uuid(&cape.author_uuid) == uuid;
-                                    let is_equipped = equipped == Some(cape.id);
+                                    let is_equipped = self.slot_equipped(cape);
                                     self.market_card(
                                         ui,
                                         &sp,
@@ -7065,13 +7099,14 @@ impl App {
                                         ),
                                         Vec2::new(card_w, card_h),
                                     );
+                                    let is_equipped = self.slot_equipped(cape);
                                     self.market_card(
                                         ui,
                                         &sp,
                                         card,
                                         cape,
                                         true,
-                                        equipped == Some(cape.id),
+                                        is_equipped,
                                         coins,
                                         &uuid,
                                         is_admin,
@@ -7907,25 +7942,30 @@ impl App {
                     }
                 }
                 MarketAct::Equip(id) => {
-                    if !self.market.busy {
-                        let png = state
-                            .as_ref()
-                            .and_then(|s| s.listings.iter().find(|l| l.id == id))
-                            .and_then(|l| market::b64_decode(&l.png));
-                        self.market.busy = true;
-                        market::spawn_equip(self.market.tx.clone(), uuid.clone(), id, png);
+                    if let Some(listing) = state
+                        .as_ref()
+                        .and_then(|s| s.listings.iter().find(|l| l.id == id))
+                        .cloned()
+                    {
+                        if let Some(bytes) = market::b64_decode(&listing.png) {
+                            self.equip_local(&listing, &bytes);
+                            market::spawn_equip(
+                                self.market.tx.clone(),
+                                uuid.clone(),
+                                id,
+                                Some(bytes),
+                            );
+                        }
                     }
                 }
-                MarketAct::Unequip => {
-                    if !self.market.busy {
-                        self.market.busy = true;
-                        market::spawn_equip(
-                            self.market.tx.clone(),
-                            uuid.clone(),
-                            0,
-                            None,
-                        );
-                    }
+                MarketAct::Unequip(id) => {
+                    self.unequip_local(id);
+                    market::spawn_equip(
+                        self.market.tx.clone(),
+                        uuid.clone(),
+                        0,
+                        None,
+                    );
                 }
                 MarketAct::Delete(id) => {
                     if !self.market.busy {

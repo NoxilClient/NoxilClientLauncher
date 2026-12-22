@@ -890,6 +890,12 @@ pub struct MarketApp {
     pub reject_dialog: Option<(u64, String, String, String)>,
     /// Reject reasons already shown as a toast to the cape owner.
     pub seen_reasons: HashMap<u64, String>,
+    /// Local equipped slots: a cape, wings and a pet can be worn together.
+    pub slot_cape: Option<u64>,
+    pub slot_wings: Option<u64>,
+    pub slot_pet: Option<u64>,
+    pub slots_loaded: bool,
+    pub slots_had_file: bool,
 }
 
 impl MarketApp {
@@ -911,6 +917,11 @@ impl MarketApp {
             admin_badge: 0,
             reject_dialog: None,
             seen_reasons: HashMap::new(),
+            slot_cape: None,
+            slot_wings: None,
+            slot_pet: None,
+            slots_loaded: false,
+            slots_had_file: false,
         }
     }
 
@@ -1026,8 +1037,23 @@ impl App {
                     }
                     match cape {
                         CapeSync::None => {}
-                        CapeSync::Write(bytes) => self.write_noxil_cape(&bytes, true),
-                        CapeSync::Clear => self.write_noxil_cape(&[], false),
+                        CapeSync::Write(bytes) => {
+                            self.write_noxil_cape(&bytes, true);
+                            self.load_slots();
+                            let tail = String::from_utf8_lossy(&bytes[bytes.len().saturating_sub(64)..]);
+                            let id = self.market.state.as_ref().and_then(|s| s.equipped);
+                            if let Some(id) = id {
+                                if tail.contains("NOXILKIND=WINGS") {
+                                    self.market.slot_wings = Some(id);
+                                } else if tail.contains("NOXILKIND=PET") {
+                                    self.market.slot_pet = Some(id);
+                                } else {
+                                    self.market.slot_cape = Some(id);
+                                }
+                                self.save_slots();
+                            }
+                        }
+                        CapeSync::Clear => {}
                     }
                 }
             }
@@ -1055,8 +1081,115 @@ impl App {
         }
     }
 
-    /// Writes the equipped cape and backend info for the in-game client mod
-    /// into the active instance's `config` folder.
+    fn slot_kind_of(name: &str) -> u8 {
+        let n = name.to_lowercase();
+        if n.contains("wing") {
+            1
+        } else if n.contains("pet") {
+            2
+        } else {
+            0
+        }
+    }
+
+    pub(super) fn load_slots(&mut self) {
+        if self.market.slots_loaded {
+            return;
+        }
+        self.market.slots_loaded = true;
+        let path = self.current().game_dir().join("config").join("noxil-slots.json");
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            self.market.slots_had_file = true;
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) {
+                self.market.slot_cape = v.get("cape").and_then(|x| x.as_u64());
+                self.market.slot_wings = v.get("wings").and_then(|x| x.as_u64());
+                self.market.slot_pet = v.get("pet").and_then(|x| x.as_u64());
+            }
+        }
+    }
+
+    pub(super) fn save_slots(&self) {
+        let dir = self.current().game_dir().join("config");
+        let _ = std::fs::create_dir_all(&dir);
+        let v = serde_json::json!({
+            "cape": self.market.slot_cape,
+            "wings": self.market.slot_wings,
+            "pet": self.market.slot_pet,
+        });
+        let _ = std::fs::write(dir.join("noxil-slots.json"), v.to_string());
+    }
+
+    /// True when this listing is worn in its own slot (cape, wings or pet).
+    pub(super) fn slot_equipped(&mut self, cape: &market::Listing) -> bool {
+        self.load_slots();
+        match Self::slot_kind_of(&cape.name) {
+            1 => self.market.slot_wings == Some(cape.id),
+            2 => self.market.slot_pet == Some(cape.id),
+            _ => self.market.slot_cape == Some(cape.id),
+        }
+    }
+
+    /// Writes the listing into its own slot file at once, so equipping is instant
+    /// and a cape, wings and a pet can be worn at the same time.
+    pub(super) fn equip_local(&mut self, cape: &market::Listing, bytes: &[u8]) {
+        self.load_slots();
+        let dir = self.current().game_dir().join("config");
+        let _ = std::fs::create_dir_all(&dir);
+        match Self::slot_kind_of(&cape.name) {
+            1 => {
+                let _ = std::fs::write(dir.join("noxil-wings.png"), bytes);
+                self.market.slot_wings = Some(cape.id);
+            }
+            2 => {
+                let _ = std::fs::write(dir.join("noxil-pet.png"), bytes);
+                self.market.slot_pet = Some(cape.id);
+            }
+            _ => {
+                let _ = std::fs::write(dir.join("noxil-cape.png"), bytes);
+                self.market.slot_cape = Some(cape.id);
+            }
+        }
+        self.save_slots();
+    }
+
+    pub(super) fn unequip_local(&mut self, id: u64) {
+        self.load_slots();
+        let dir = self.current().game_dir().join("config");
+        if self.market.slot_wings == Some(id) {
+            let _ = std::fs::remove_file(dir.join("noxil-wings.png"));
+            self.market.slot_wings = None;
+        }
+        if self.market.slot_pet == Some(id) {
+            let _ = std::fs::remove_file(dir.join("noxil-pet.png"));
+            self.market.slot_pet = None;
+        }
+        if self.market.slot_cape == Some(id) {
+            let _ = std::fs::remove_file(dir.join("noxil-cape.png"));
+            self.market.slot_cape = None;
+        }
+        self.save_slots();
+    }
+
+    /// First time on this PC: if the server says an item is equipped and no
+    /// local slot file exists yet, write it to the right slot file.
+    fn sync_equipped_cape(&mut self) {
+        if self.market.slots_loaded {
+            return;
+        }
+        self.load_slots();
+        if self.market.slots_had_file {
+            return;
+        }
+        let Some(state) = self.market.state.clone() else { return; };
+        let Some(id) = state.equipped else { return; };
+        let Some(listing) = state.listings.iter().find(|l| l.id == id).cloned() else { return; };
+        let Some(bytes) = b64_decode(&listing.png) else { return; };
+        self.equip_local(&listing, &bytes);
+    }
+
+    /// Writes the equipped cosmetic of the in-game client mod and the backend
+    /// info into the active instance's `config` folder. The slot is picked from
+    /// the NOXILKIND marker so cape, wings and pet each have their own file.
     pub(super) fn write_noxil_cape(&self, png: &[u8], write: bool) {
         if clean_uuid(&self.friends.my_uuid).is_empty() {
             return;
@@ -1064,9 +1197,15 @@ impl App {
         let dir = self.current().game_dir().join("config");
         let _ = std::fs::create_dir_all(&dir);
         if write {
-            let _ = std::fs::write(dir.join("noxil-cape.png"), png);
-        } else {
-            let _ = std::fs::remove_file(dir.join("noxil-cape.png"));
+            let tail = String::from_utf8_lossy(&png[png.len().saturating_sub(64)..]);
+            let file = if tail.contains("NOXILKIND=WINGS") {
+                "noxil-wings.png"
+            } else if tail.contains("NOXILKIND=PET") {
+                "noxil-pet.png"
+            } else {
+                "noxil-cape.png"
+            };
+            let _ = std::fs::write(dir.join(file), png);
         }
         let info = serde_json::json!({
             "backend": friends::backend().trim_end_matches('/'),
@@ -1076,34 +1215,6 @@ impl App {
             dir.join("noxil-market.json"),
             serde_json::to_string_pretty(&info).unwrap_or_default(),
         );
-    }
-
-    fn sync_equipped_cape(&mut self) {
-        let (equipped, png) = match &self.market.state {
-            Some(state) => {
-                let png = state.equipped.and_then(|id| {
-                    state
-                        .listings
-                        .iter()
-                        .find(|l| l.id == id)
-                        .and_then(|l| b64_decode(&l.png))
-                });
-                (state.equipped.is_some(), png)
-            }
-            None => return,
-        };
-        if equipped {
-            if let Some(bytes) = png {
-                self.write_noxil_cape(&bytes, true);
-            }
-        } else {
-            // The cape was removed (from this launcher or another device):
-            // delete the local copy so the game drops it in real time.
-            let path = self.current().game_dir().join("config").join("noxil-cape.png");
-            if path.exists() {
-                let _ = std::fs::remove_file(path);
-            }
-        }
     }
 }
 
