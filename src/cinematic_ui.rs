@@ -5311,11 +5311,11 @@ impl App {
         );
         let hint = match self.looks_tab {
             0 => "Upload and preview the skin of your account",
-            1 => "Noxil Cape and paid capes: buy with Noxil Coins in the Store",
+            1 => "Noxil Cape (free) and animated HD capes: buy with Noxil Coins in the Store",
             5 => "Create capes and see reviews in the community marketplace",
             2 => "Headwear made by Noxil Client",
-            3 => "Wings: buy with Noxil Coins in the Store",
-            _ => "Pets made by Noxil Client",
+            3 => "3D Wings: buy with Noxil Coins in the Store",
+            _ => "3D Pets (Dog, Cat, T-Rex): buy with Noxil Coins in the Store",
         };
         let hint_avail = (market_btn.left() - seg.right() - 24.0).max(0.0);
         if hint_avail >= 50.0 {
@@ -5531,9 +5531,10 @@ impl App {
                     );
                     ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
                 }
-                1 | 3 => {
-                    // ---------------- STORE: CAPES / WINGS ----------------
+                1 | 3 | 4 => {
+                    // ---------------- STORE: CAPES / WINGS / PETS ----------------
                     let want_wings = self.looks_tab == 3;
+                    let want_pets = self.looks_tab == 4;
                     let items: Vec<market::Listing> = state
                         .as_ref()
                         .map(|s| {
@@ -5542,8 +5543,10 @@ impl App {
                                 .filter(|l| {
                                     if want_wings {
                                         is_wing_listing(l)
+                                    } else if want_pets {
+                                        is_pet_listing(l)
                                     } else {
-                                        is_store_listing(l) && !is_wing_listing(l)
+                                        is_store_listing(l) && !is_wing_listing(l) && !is_pet_listing(l)
                                     }
                                 })
                                 .cloned()
@@ -5565,7 +5568,13 @@ impl App {
                                     ui,
                                     &sp,
                                     full_w,
-                                    if want_wings { "No wings in the store yet" } else { "The store is empty" },
+                                    if want_wings {
+                                        "No wings in the store yet"
+                                    } else if want_pets {
+                                        "No pets in the store yet"
+                                    } else {
+                                        "The store is empty"
+                                    },
                                     "Noxil cosmetics appear here. Community capes stay in the Marketplace.",
                                 );
                             } else {
@@ -6162,11 +6171,15 @@ fn is_wing_listing(l: &market::Listing) -> bool {
     l.name.to_lowercase().contains("wing")
 }
 
-/// True for cosmetics sold in the STORE (Noxil logo cape, wings, pets, paid capes).
-/// Free community capes stay in the MARKETPLACE.
+fn is_pet_listing(l: &market::Listing) -> bool {
+    l.name.to_lowercase().contains("pet")
+}
+
+/// True for cosmetics sold in the STORE (Noxil logo cape, animated HD capes, 3D wings, 3D pets).
+/// All community capes stay in the MARKETPLACE, free or paid.
 fn is_store_listing(l: &market::Listing) -> bool {
     let name = l.name.trim().to_lowercase();
-    l.price > 0 || name == "noxil cape" || name.contains("wing") || name.contains("pet")
+    name == "noxil cape" || name.contains("wing") || name.contains("pet") || name.contains(" hd")
 }
 
 enum MarketAct {
