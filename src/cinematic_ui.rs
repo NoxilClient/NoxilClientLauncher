@@ -1660,7 +1660,7 @@ impl App {
             (2, "MODRINTH"),
             (5, "SHADERS"),
             (3, "RESOURCE PACKS"),
-            (6, "COSMETICS"),
+            (6, "STORE"),
             (3, "MARKETPLACE"),
             (2, "CONSOLE"),
             (7, "SETTINGS"),
@@ -1841,7 +1841,7 @@ impl App {
             Page::Server => ("MULTIPLAYER", "Server"),
             Page::Guard => ("SECURITY", "Guard"),
             Page::CrashFixes => ("SECURITY", "Crash fixes"),
-            Page::Looks => ("COSMETICS", "Cosmetics"),
+            Page::Looks => ("STORE", "Store"),
             Page::News => ("UPDATES", "News"),
             Page::Stats => ("PROFILE", "Stats"),
             Page::Home => ("", "Home"),
@@ -5274,6 +5274,9 @@ impl App {
             .unwrap_or_default();
         let equipped = state.as_ref().and_then(|s| s.equipped);
         let owned_count = mine.len();
+        let coins = state.as_ref().map(|s| s.coins).unwrap_or(0);
+        let is_admin = state.as_ref().map(|s| s.admin).unwrap_or(false);
+        let mut store_acts: Vec<MarketAct> = Vec::new();
 
         // ---------------- header with cosmetic tabs ----------------
         let (tab_rect, _) = ui.allocate_exact_size(Vec2::new(inner_w, 46.0), Sense::hover());
@@ -5281,9 +5284,9 @@ impl App {
         cx_card(&sp, tab_rect, 0.0, PANEL, BORDER, 0.0);
         let labels_owned: Vec<String> = vec![
             "Skins".to_string(),
-            "Cloaks".to_string(),
+            "Capes".to_string(),
             "Headwear".to_string(),
-            "Backwear".to_string(),
+            "Wings".to_string(),
             "Pets".to_string(),
         ];
         let labels: Vec<&str> = labels_owned.iter().map(|s| s.as_str()).collect();
@@ -5308,10 +5311,10 @@ impl App {
         );
         let hint = match self.looks_tab {
             0 => "Upload and preview the skin of your account",
-            1 => "Cloaks from the Noxil Marketplace",
+            1 => "Noxil Cape and paid capes: buy with Noxil Coins in the Store",
             5 => "Create capes and see reviews in the community marketplace",
             2 => "Headwear made by Noxil Client",
-            3 => "Backwear made by Noxil Client",
+            3 => "Wings: buy with Noxil Coins in the Store",
             _ => "Pets made by Noxil Client",
         };
         let hint_avail = (market_btn.left() - seg.right() - 24.0).max(0.0);
@@ -5527,6 +5530,117 @@ impl App {
                         Color32::from_rgb(205, 228, 250),
                     );
                     ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+                }
+                1 | 3 => {
+                    // ---------------- STORE: CAPES / WINGS ----------------
+                    let want_wings = self.looks_tab == 3;
+                    let items: Vec<market::Listing> = state
+                        .as_ref()
+                        .map(|s| {
+                            s.listings
+                                .iter()
+                                .filter(|l| {
+                                    if want_wings {
+                                        is_wing_listing(l)
+                                    } else {
+                                        is_store_listing(l) && !is_wing_listing(l)
+                                    }
+                                })
+                                .cloned()
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    let area_h = content.height().max(120.0);
+                    egui::ScrollArea::vertical()
+                        .id_salt(("store-tab-scroll", self.looks_tab))
+                        .max_height(area_h)
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            let full_w = ui.available_width().max(620.0);
+                            ui.set_width(full_w);
+                            ui.spacing_mut().item_spacing = Vec2::new(10.0, 10.0);
+                            let sp = ui.painter().with_clip_rect(ui.clip_rect());
+                            if items.is_empty() {
+                                market_empty_card(
+                                    ui,
+                                    &sp,
+                                    full_w,
+                                    if want_wings { "No wings in the store yet" } else { "The store is empty" },
+                                    "Noxil cosmetics appear here. Community capes stay in the Marketplace.",
+                                );
+                            } else {
+                                let cols = 3usize;
+                                let gap = 10.0;
+                                let card_w =
+                                    ((full_w - gap * (cols as f32 - 1.0)) / cols as f32).floor();
+                                let card_h = 146.0;
+                                for chunk in items.chunks(cols) {
+                                    let (row_rect, _) = ui.allocate_exact_size(
+                                        Vec2::new(full_w, card_h),
+                                        Sense::hover(),
+                                    );
+                                    for (i, cape) in chunk.iter().enumerate() {
+                                        let card = Rect::from_min_size(
+                                            egui::pos2(
+                                                row_rect.left() + i as f32 * (card_w + gap),
+                                                row_rect.top(),
+                                            ),
+                                            Vec2::new(card_w, card_h),
+                                        );
+                                        let is_owned = owned_ids.contains(&cape.id)
+                                            || market::clean_uuid(&cape.author_uuid) == uuid;
+                                        self.market_card(
+                                            ui,
+                                            &sp,
+                                            card,
+                                            cape,
+                                            is_owned,
+                                            equipped == Some(cape.id),
+                                            coins,
+                                            &uuid,
+                                            is_admin,
+                                            &mut store_acts,
+                                        );
+                                    }
+                                }
+                            }
+                        });
+                    for act in store_acts.drain(..) {
+                        match act {
+                            MarketAct::Buy(id) => {
+                                if !self.market.busy {
+                                    let png = state
+                                        .as_ref()
+                                        .and_then(|s| s.listings.iter().find(|l| l.id == id))
+                                        .and_then(|l| market::b64_decode(&l.png));
+                                    self.market.busy = true;
+                                    market::spawn_buy(self.market.tx.clone(), uuid.clone(), id, png);
+                                }
+                            }
+                            MarketAct::Equip(id) => {
+                                if !self.market.busy {
+                                    let png = state
+                                        .as_ref()
+                                        .and_then(|s| s.listings.iter().find(|l| l.id == id))
+                                        .and_then(|l| market::b64_decode(&l.png));
+                                    self.market.busy = true;
+                                    market::spawn_equip(self.market.tx.clone(), uuid.clone(), id, png);
+                                }
+                            }
+                            MarketAct::Unequip => {
+                                if !self.market.busy {
+                                    self.market.busy = true;
+                                    market::spawn_equip(
+                                        self.market.tx.clone(),
+                                        uuid.clone(),
+                                        0,
+                                        None,
+                                    );
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
                 }
                 _ => {
                     // ---------------- HEADWEAR / BACKWEAR / PETS ----------------
@@ -6043,6 +6157,17 @@ const MARKET_PALETTE: [[u8; 3]; 16] = [
     [236, 72, 153],
     [161, 98, 57],
 ];
+
+fn is_wing_listing(l: &market::Listing) -> bool {
+    l.name.to_lowercase().contains("wing")
+}
+
+/// True for cosmetics sold in the STORE (Noxil logo cape, wings, pets, paid capes).
+/// Free community capes stay in the MARKETPLACE.
+fn is_store_listing(l: &market::Listing) -> bool {
+    let name = l.name.trim().to_lowercase();
+    l.price > 0 || name == "noxil cape" || name.contains("wing") || name.contains("pet")
+}
 
 enum MarketAct {
     Buy(u64),
@@ -6589,9 +6714,15 @@ impl App {
                         ui.set_width(full_w);
                         ui.spacing_mut().item_spacing = Vec2::new(10.0, 10.0);
                         let sp = ui.painter().with_clip_rect(ui.clip_rect());
-                        let listings = state
+                        let listings: Vec<market::Listing> = state
                             .as_ref()
-                            .map(|s| s.listings.clone())
+                            .map(|s| {
+                                s.listings
+                                    .iter()
+                                    .filter(|l| !is_store_listing(l))
+                                    .cloned()
+                                    .collect()
+                            })
                             .unwrap_or_default();
                         if listings.is_empty() {
                             if state.is_none() {
