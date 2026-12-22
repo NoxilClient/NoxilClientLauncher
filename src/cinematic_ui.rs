@@ -6357,7 +6357,7 @@ impl App {
         );
         market_coin(painter, egui::pos2(info_left + 7.0, rect.top() + 58.0), 7.0);
         let price_font = display_font(13.2);
-        let price_text = cape.price.to_string();
+        let price_text = if cape.price == 0 { "FREE".to_string() } else { cape.price.to_string() };
         painter.text(
             egui::pos2(info_left + 19.0, rect.top() + 58.0),
             Align2::LEFT_CENTER,
@@ -6369,7 +6369,7 @@ impl App {
         painter.text(
             egui::pos2(info_left + 25.0 + price_w, rect.top() + 59.0),
             Align2::LEFT_CENTER,
-            if own { "owned" } else { "coins" },
+            if own { "owned" } else if cape.price == 0 { "" } else { "coins" },
             FontId::proportional(9.0),
             MUTED,
         );
@@ -6412,8 +6412,10 @@ impl App {
             "Equipped · Remove".to_string()
         } else if owned {
             "Equip cape".to_string()
+        } else if cape.price == 0 {
+            "Get · Free".to_string()
         } else {
-            format!("Buy · {}", cape.price)
+            format!("Buy · {} coins", cape.price)
         };
         if equipped {
             painter.rect_filled(
@@ -7534,8 +7536,12 @@ impl App {
             match act {
                 MarketAct::Buy(id) => {
                     if !self.market.busy {
+                        let png = state
+                            .as_ref()
+                            .and_then(|s| s.listings.iter().find(|l| l.id == id))
+                            .and_then(|l| market::b64_decode(&l.png));
                         self.market.busy = true;
-                        market::spawn_buy(self.market.tx.clone(), uuid.clone(), id);
+                        market::spawn_buy(self.market.tx.clone(), uuid.clone(), id, png);
                     }
                 }
                 MarketAct::Equip(id) => {

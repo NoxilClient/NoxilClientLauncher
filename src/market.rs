@@ -240,15 +240,34 @@ pub fn spawn_submit(
     });
 }
 
-pub fn spawn_buy(tx: Sender<MarketMsg>, uuid: String, cape_id: u64) {
+pub fn spawn_buy(
+    tx: Sender<MarketMsg>,
+    uuid: String,
+    cape_id: u64,
+    png: Option<Vec<u8>>,
+) {
     std::thread::spawn(move || {
         let body = serde_json::json!({ "uuid": uuid, "capeId": cape_id });
+        let equip_body = serde_json::json!({ "uuid": uuid, "capeId": cape_id });
         let mut state = None;
         let mut notice = None;
         let mut error = None;
+        let mut cape = CapeSync::None;
         match post_action("buy", &body) {
             Ok(()) => {
-                notice = Some("Cape purchased with your coins".to_string());
+                // Buying a cape also tells the server to equip it and gives it to the game.
+                match post_action("equip", &equip_body) {
+                    Ok(()) => {
+                        notice = Some("Cape purchased and equipped: it will appear in game".to_string());
+                        if let Some(bytes) = png {
+                            cape = CapeSync::Write(bytes);
+                        }
+                    }
+                    Err(e) => {
+                        notice = Some("Cape purchased".to_string());
+                        error = Some(e);
+                    }
+                }
                 match fetch_state(&uuid) {
                     Ok(s) => state = Some(s),
                     Err(e) => error = Some(e),
@@ -260,7 +279,7 @@ pub fn spawn_buy(tx: Sender<MarketMsg>, uuid: String, cape_id: u64) {
             state,
             notice,
             error,
-            cape: CapeSync::None,
+            cape,
         });
     });
 }
