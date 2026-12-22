@@ -3120,7 +3120,12 @@ fn seed_instance(inst: &Instance, logs: &Logs) -> Result<(), String> {
     if let Ok(entries) = std::fs::read_dir(inst.mods_dir()) {
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
-            if !name.ends_with(".jar") || !managed_prefix(&name) {
+            let lower = name.to_lowercase();
+            // Old Noxil builds (for example a leftover noxilclient-26.3.jar from a
+            // manual install) load beside the managed jar and show the old menu and
+            // old cosmetic renderer. Treat every noxil*.jar as managed so duplicates go.
+            let noxil_dup = lower.starts_with("noxil") && lower.ends_with(".jar");
+            if !name.ends_with(".jar") || !(managed_prefix(&name) || noxil_dup) {
                 continue;
             }
             if keep.iter().any(|kept| *kept == name) {
