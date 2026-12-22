@@ -15,8 +15,8 @@ pub const ADMIN_UUID: &str = "3279e69c353a47669267f9e58533b6d6";
 /// the real cape proportions of Minecraft (10:16) so the texture is never
 /// stretched in game. 160x256 keeps uploaded photos smooth instead of blocky.
 pub const CAPE_HALF_W: usize = 160;
-// Tall cape (10:22), matching the longer in-game cape model.
-pub const CAPE_HALF_H: usize = 352;
+// Standard Minecraft cape (10:16): ends at the knees, never below them.
+pub const CAPE_HALF_H: usize = 256;
 pub const CAPE_W: usize = CAPE_HALF_W * 2;
 pub const CAPE_H: usize = CAPE_HALF_H;
 
@@ -25,7 +25,8 @@ pub const CAPE_H: usize = CAPE_HALF_H;
 // text marker appended after the PNG IEND chunk carries the frame delay in
 // milliseconds (PNG decoders ignore trailing bytes).
 pub const ANIM_W: usize = 80;
-pub const ANIM_FRAME_H: usize = 176;
+pub const ANIM_FRAME_H: usize = 128;
+pub const LEGACY_ANIM_FRAME_H: usize = 176;
 pub const ANIM_MAX_FRAMES: usize = 24;
 pub const ANIM_MIN_FRAMES: usize = 2;
 pub const ANIM_DELAY_MARKER: &str = "\nNOXILMS=";
@@ -464,16 +465,34 @@ pub fn png_image(bytes: &[u8]) -> Option<(Vec<u8>, usize, usize)> {
 /// returned as they are.
 pub fn texture_image(bytes: &[u8]) -> Option<(Vec<u8>, usize, usize)> {
     let (pixels, w, h) = png_image(bytes)?;
-    if w == ANIM_W && h >= ANIM_FRAME_H * ANIM_MIN_FRAMES && h % ANIM_FRAME_H == 0 {
-        let first = &pixels[..ANIM_W * ANIM_FRAME_H * 4];
-        let atlas = atlas_from_design(first, ANIM_W, ANIM_FRAME_H)?;
-        return Some((atlas, CAPE_W, CAPE_H));
+    // Animated filmstrip: first frame as a single design preview.
+    let anim_frame = if w == ANIM_W && h >= ANIM_FRAME_H * ANIM_MIN_FRAMES && h % ANIM_FRAME_H == 0 {
+        Some(ANIM_FRAME_H)
+    } else if w == ANIM_W && h >= LEGACY_ANIM_FRAME_H * ANIM_MIN_FRAMES && h % LEGACY_ANIM_FRAME_H == 0 {
+        Some(LEGACY_ANIM_FRAME_H)
+    } else {
+        None
+    };
+    if let Some(fh) = anim_frame {
+        let first = &pixels[..ANIM_W * fh * 4];
+        let src = image::RgbaImage::from_raw(ANIM_W as u32, fh as u32, first.to_vec())?;
+        let design = image::imageops::resize(&src, CAPE_HALF_W as u32, CAPE_HALF_H as u32, image::imageops::FilterType::Lanczos3);
+        return Some((design.into_raw(), CAPE_HALF_W, CAPE_HALF_H));
+    }
+    // Atlas PNG (FRONT left, BACK right): preview shows only the BACK half,
+    // so the logo appears once instead of two cut halves.
+    if w >= CAPE_HALF_W * 2 {
+        let src = image::RgbaImage::from_raw(w as u32, h as u32, pixels)?;
+        let half = src.width() / 2;
+        let crop = image::imageops::crop_imm(&src, half, 0, half, src.height()).to_image();
+        let design = image::imageops::resize(&crop, CAPE_HALF_W as u32, CAPE_HALF_H as u32, image::imageops::FilterType::Lanczos3);
+        return Some((design.into_raw(), CAPE_HALF_W, CAPE_HALF_H));
     }
     Some((pixels, w, h))
 }
 
 /// Background color for the empty space around a fitted picture.
-const CAPE_FIT_BG: image::Rgba<u8> = image::Rgba([10, 7, 20, 255]);
+const CAPE_FIT_BG: image::Rgba<u8> = image::Rgba([9, 23, 48, 255]);
 
 /// Fits any picture inside the w:h cape shape without cutting it: the whole
 /// image is scaled down (or up) with its aspect ratio kept, centered on a
@@ -1188,9 +1207,9 @@ mod tests {
         let (pixels, w, h) = png_image(&png).unwrap();
         assert_eq!((w, h), (ANIM_W, ANIM_FRAME_H * 4));
         assert_eq!(pixels.len(), ANIM_W * ANIM_FRAME_H * 4 * 4);
-        // Preview helper shows frame 0 in the 320x352 atlas layout.
+        // Preview helper shows frame 0 as a single 160x256 design.
         let (preview, pw, ph) = texture_image(&png).unwrap();
-        assert_eq!((pw, ph), (CAPE_W, CAPE_H));
-        assert_eq!(preview.len(), CAPE_W * CAPE_H * 4);
+        assert_eq!((pw, ph), (CAPE_HALF_W, CAPE_HALF_H));
+        assert_eq!(preview.len(), CAPE_HALF_W * CAPE_HALF_H * 4);
     }
 }
