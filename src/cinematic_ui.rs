@@ -6167,6 +6167,190 @@ const MARKET_PALETTE: [[u8; 3]; 16] = [
     [161, 98, 57],
 ];
 
+fn preview_mix(a: (u8, u8, u8), b: (u8, u8, u8), t: f32) -> Color32 {
+    let t = t.clamp(0.0, 1.0);
+    Color32::from_rgb(
+        (a.0 as f32 + (b.0 as f32 - a.0 as f32) * t) as u8,
+        (a.1 as f32 + (b.1 as f32 - a.1 as f32) * t) as u8,
+        (a.2 as f32 + (b.2 as f32 - a.2 as f32) * t) as u8,
+    )
+}
+
+/// Painted feathered wings preview used on Wings store cards (no cape shape).
+fn preview_wings(painter: &egui::Painter, prev: Rect, style: &str, time: f32) {
+    let pal: [(u8, u8, u8); 3] = if style.contains("angel") {
+        [(159, 180, 214), (242, 247, 255), (255, 224, 138)]
+    } else if style.contains("demon") {
+        [(14, 6, 26), (107, 43, 192), (224, 160, 255)]
+    } else {
+        [(6, 20, 46), (22, 114, 216), (184, 240, 255)]
+    };
+    let root_base = egui::pos2(prev.center().x, prev.top() + 62.0);
+    for side in [-1.0f32, 1.0] {
+        for layer in 0..2 {
+            let count: i32 = if layer == 0 { 7 } else { 5 };
+            for i in 0..count {
+                let tt = i as f32 / (count - 1) as f32;
+                let base_deg = if layer == 0 { -34.0 + i as f32 * 16.0 } else { -20.0 + i as f32 * 14.0 };
+                let deg = base_deg + (time * 2.2 + i as f32 * 0.35 + layer as f32).sin() * 6.0;
+                let a = deg.to_radians();
+                let len = if layer == 0 {
+                    28.0 + 12.0 * (tt * std::f32::consts::PI).sin()
+                } else {
+                    18.0 + 7.0 * (tt * std::f32::consts::PI).sin()
+                };
+                let root = egui::pos2(root_base.x + side * 2.0, root_base.y);
+                let dx = a.cos();
+                let dy = -a.sin();
+                let tip = egui::pos2(root.x + side * dx * len, root.y + dy * len);
+                let perp = egui::vec2(-dy, dx);
+                let wb = if layer == 0 { 5.0 } else { 3.6 };
+                let wt = 1.2;
+                let pts = vec![
+                    root + perp * wb,
+                    tip + perp * wt,
+                    tip - perp * wt,
+                    root - perp * wb,
+                ];
+                let fill = if layer == 0 {
+                    preview_mix(pal[0], pal[1], 0.35 + 0.6 * tt)
+                } else {
+                    preview_mix(pal[1], pal[2], tt)
+                };
+                painter.add(egui::Shape::convex_polygon(
+                    pts,
+                    fill,
+                    egui::Stroke::new(0.6, preview_mix(pal[2], (255, 255, 255), 0.35)),
+                ));
+            }
+        }
+    }
+}
+
+/// Painted blocky 3D pet preview used on Pets store cards (no cape shape).
+fn preview_pet(painter: &egui::Painter, prev: Rect, style: &str, time: f32) {
+    let k = (prev.width() / 66.0).min(prev.height() / 108.0) * 0.92;
+    let bob = (time * 2.1).sin() * 2.0;
+    let c = egui::pos2(prev.center().x, prev.center().y + bob);
+    let pt = |x: f32, y: f32| egui::pos2(c.x + x * k, c.y + y * k);
+    let shade = |rgb: (u8, u8, u8), f: f32| -> Color32 {
+        Color32::from_rgb(
+            ((rgb.0 as f32) * f).min(255.0) as u8,
+            ((rgb.1 as f32) * f).min(255.0) as u8,
+            ((rgb.2 as f32) * f).min(255.0) as u8,
+        )
+    };
+    let block = |dx: f32, dy: f32, w: f32, h: f32, d: f32, rgb: (u8, u8, u8)| {
+        let x = c.x + dx * k;
+        let y = c.y + dy * k;
+        let bw = w * k;
+        let bh = h * k;
+        let ox = d * k * 0.55;
+        let oy = -d * k * 0.5;
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                egui::pos2(x, y),
+                egui::pos2(x + ox, y + oy),
+                egui::pos2(x + bw + ox, y + oy),
+                egui::pos2(x + bw, y),
+            ],
+            shade(rgb, 1.16),
+            egui::Stroke::NONE,
+        ));
+        painter.add(egui::Shape::convex_polygon(
+            vec![
+                egui::pos2(x + bw, y),
+                egui::pos2(x + bw + ox, y + oy),
+                egui::pos2(x + bw + ox, y + bh + oy),
+                egui::pos2(x + bw, y + bh),
+            ],
+            shade(rgb, 0.72),
+            egui::Stroke::NONE,
+        ));
+        painter.rect_filled(
+            Rect::from_min_size(egui::pos2(x, y), Vec2::new(bw, bh)),
+            0.0,
+            shade(rgb, 1.0),
+        );
+        painter.rect_stroke(
+            Rect::from_min_size(egui::pos2(x, y), Vec2::new(bw, bh)),
+            0.0,
+            egui::Stroke::new(0.6, Color32::from_rgba_unmultiplied(4, 16, 36, 90)),
+        );
+    };
+    let face = |dx: f32, dy: f32, w: f32, h: f32, color: Color32, round: f32| {
+        painter.rect_filled(
+            Rect::from_min_size(egui::pos2(c.x + dx * k, c.y + dy * k), Vec2::new(w * k, h * k)),
+            round * k,
+            color,
+        );
+    };
+    let white = Color32::WHITE;
+    let black = Color32::from_rgb(17, 17, 17);
+    if style.contains("trex") || style.contains("t-rex") {
+        let body = (76, 196, 90);
+        let belly = Color32::from_rgb(217, 242, 168);
+        let dark = (47, 138, 64);
+        let spike = (255, 216, 74);
+        let pink = Color32::from_rgb(255, 154, 168);
+        let wag = (time * 3.0).sin() * 1.5;
+        block(18.0 + wag, 8.0, 9.0, 9.0, 6.0, body);
+        block(24.0 + wag, 9.0, 7.0, 7.0, 4.0, body);
+        block(-9.0, 20.0, 9.0, 11.0, 6.0, body);
+        block(3.0, 20.0, 9.0, 11.0, 6.0, body);
+        block(-8.0, 0.0, 22.0, 22.0, 10.0, body);
+        face(-6.0, 4.0, 13.0, 12.0, belly, 2.0);
+        block(-17.0, 4.0, 5.0, 5.0, 4.0, dark);
+        block(11.0, 4.0, 5.0, 5.0, 4.0, dark);
+        // big cute head (to the left)
+        block(-22.0, -15.0, 28.0, 21.0, 11.0, body);
+        block(-30.0, -8.0, 12.0, 10.0, 8.0, body);
+        face(-26.0, -2.0, 10.0, 3.0, belly, 1.0);
+        // big eyes
+        face(-19.0, -11.0, 9.0, 9.0, white, 3.0);
+        face(-4.0, -11.0, 9.0, 9.0, white, 3.0);
+        face(-16.0, -9.0, 4.5, 5.0, black, 1.5);
+        face(-1.0, -9.0, 4.5, 5.0, black, 1.5);
+        face(-24.0, -2.0, 4.0, 3.0, pink, 1.0);
+        face(3.0, -2.0, 4.0, 3.0, pink, 1.0);
+        // golden spikes
+        block(-10.0, -23.0, 5.0, 6.0, 4.0, spike);
+        block(-8.0, 2.0, 5.0, 5.0, 4.0, spike);
+        block(18.0 + wag, 6.0, 4.0, 5.0, 3.0, spike);
+    } else {
+        let is_cat = style.contains("cat");
+        let body = if is_cat { (224, 138, 60) } else { (176, 122, 69) };
+        let head = if is_cat { (242, 166, 90) } else { (217, 160, 102) };
+        let ear = if is_cat { (139, 74, 31) } else { (107, 68, 35) };
+        let snout = if is_cat { Color32::from_rgb(255, 227, 194) } else { Color32::from_rgb(242, 215, 182) };
+        let wag = (time * 2.8).sin() * 1.5;
+        block(15.0 + wag, 6.0, 7.0, 7.0, 5.0, body);
+        block(-8.0, 20.0, 7.0, 10.0, 5.0, body);
+        block(3.0, 20.0, 7.0, 10.0, 5.0, body);
+        block(-8.0, 0.0, 21.0, 20.0, 9.0, body);
+        // head with ears
+        block(-14.0, -16.0, 24.0, 20.0, 10.0, head);
+        block(-15.0, -23.0, 6.0, 8.0, 5.0, ear);
+        block(4.0, -23.0, 6.0, 8.0, 5.0, ear);
+        block(-20.0, -8.0, 11.0, 8.0, 6.0, if is_cat { (224, 138, 60) } else { (176, 122, 69) });
+        face(-21.0, -5.0, 12.0, 4.0, snout, 1.5);
+        if is_cat {
+            let green = Color32::from_rgb(59, 165, 93);
+            face(-11.0, -11.0, 6.0, 6.0, green, 2.0);
+            face(-2.0, -11.0, 6.0, 6.0, green, 2.0);
+            face(-9.0, -9.0, 2.0, 3.0, black, 1.0);
+            face(0.0, -9.0, 2.0, 3.0, black, 1.0);
+            face(-17.0, -4.0, 3.0, 2.0, Color32::from_rgb(255, 154, 168), 1.0);
+        } else {
+            face(-11.0, -11.0, 6.0, 6.0, black, 2.0);
+            face(-2.0, -11.0, 6.0, 6.0, black, 2.0);
+            face(-10.0, -10.0, 2.0, 2.0, white, 1.0);
+            face(-1.0, -10.0, 2.0, 2.0, white, 1.0);
+            face(-18.0, -4.0, 4.5, 3.0, black, 1.0);
+        }
+    }
+}
+
 fn is_wing_listing(l: &market::Listing) -> bool {
     l.name.to_lowercase().contains("wing")
 }
@@ -6383,44 +6567,70 @@ impl App {
             Rounding::same(8.0),
             Stroke::new(1.0, alpha(v_light(), 52)),
         );
+        let name_l = cape.name.to_lowercase();
+        let wing_preview = name_l.contains("wing");
+        let pet_preview = name_l.contains("pet");
         // Cape preview behind the player: animated filmstrips animate here too.
-        let anim = self.market.listing_anim(ui.ctx(), cape, self.time);
-        if let Some((tex, uv)) = &anim {
-            let cape_rect = Rect::from_min_size(
-                egui::pos2(prev.left() + 24.0, prev.top() + 5.0),
-                Vec2::new(38.0, 86.0),
+        if !wing_preview && !pet_preview {
+            let anim = self.market.listing_anim(ui.ctx(), cape, self.time);
+            if let Some((tex, uv)) = &anim {
+                let cape_rect = Rect::from_min_size(
+                    egui::pos2(prev.left() + 24.0, prev.top() + 5.0),
+                    Vec2::new(38.0, 86.0),
+                );
+                painter.image(tex.id(), cape_rect, *uv, Color32::WHITE);
+                ui.ctx().request_repaint_after(std::time::Duration::from_millis(70));
+            } else if let Some(tex) = self.market.listing_texture(ui.ctx(), cape) {
+                let uv = Rect::from_min_max(egui::pos2(0.5, 0.0), egui::pos2(1.0, 1.0));
+                let cape_rect = Rect::from_min_size(
+                    egui::pos2(prev.left() + 24.0, prev.top() + 5.0),
+                    Vec2::new(38.0, 86.0),
+                );
+                painter.image(tex.id(), cape_rect, uv, Color32::WHITE);
+            } else {
+                painter.text(
+                    prev.center(),
+                    Align2::CENTER_CENTER,
+                    "PNG",
+                    display_font(9.0),
+                    alpha(MUTED, 140),
+                );
+            }
+        }
+        if wing_preview {
+            // Real wings behind the player, not a cape.
+            preview_wings(painter, prev, &name_l, self.time as f32);
+            let feet = egui::pos2(prev.center().x, prev.center().y + 6.0);
+            cx_skin_3d(
+                painter,
+                feet,
+                54.0,
+                self.skin.as_ref(),
+                self.head.as_ref(),
+                -0.20,
+                0.04,
+                self.skin_slim,
             );
-            painter.image(tex.id(), cape_rect, *uv, Color32::WHITE);
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(70));
-        } else if let Some(tex) = self.market.listing_texture(ui.ctx(), cape) {
-            let uv = Rect::from_min_max(egui::pos2(0.5, 0.0), egui::pos2(1.0, 1.0));
-            let cape_rect = Rect::from_min_size(
-                egui::pos2(prev.left() + 24.0, prev.top() + 5.0),
-                Vec2::new(38.0, 86.0),
-            );
-            painter.image(tex.id(), cape_rect, uv, Color32::WHITE);
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+        } else if pet_preview {
+            // 3D blocky pet in front, the player is not shown.
+            preview_pet(painter, prev, &name_l, self.time as f32);
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
         } else {
-            painter.text(
-                prev.center(),
-                Align2::CENTER_CENTER,
-                "PNG",
-                display_font(9.0),
-                alpha(MUTED, 140),
+            // The logged-in account's own skin is shown in the store preview,
+            // wearing the cape the card is offering.
+            let feet = egui::pos2(prev.center().x - 6.0, prev.center().y + 2.0);
+            cx_skin_3d(
+                painter,
+                feet,
+                60.0,
+                self.skin.as_ref(),
+                self.head.as_ref(),
+                -0.20,
+                0.04,
+                self.skin_slim,
             );
         }
-        // The logged-in account's own skin is shown in the store preview,
-        // wearing the cape the card is offering.
-        let feet = egui::pos2(prev.center().x - 6.0, prev.center().y + 2.0);
-        cx_skin_3d(
-            painter,
-            feet,
-            60.0,
-            self.skin.as_ref(),
-            self.head.as_ref(),
-            -0.20,
-            0.04,
-            self.skin_slim,
-        );
         let info_left = prev.right() + 10.0;
         let info_w = (rect.right() - 10.0 - info_left).max(40.0);
         let own = market::clean_uuid(&cape.author_uuid) == uuid;
