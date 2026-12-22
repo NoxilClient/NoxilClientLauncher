@@ -1728,7 +1728,12 @@ impl App {
                         self.tab = 2;
                         self.go(Page::Mods);
                     }
-                    6 => self.go(Page::Looks),
+                    6 => {
+                        self.go(Page::Looks);
+                        if self.looks_tab == 0 {
+                            self.looks_tab = 1;
+                        }
+                    }
                     7 => self.go(Page::Market),
                     8 => self.go(Page::Console),
                     9 => self.go(Page::Settings),
@@ -5284,7 +5289,7 @@ impl App {
         cx_card(&sp, tab_rect, 0.0, PANEL, BORDER, 0.0);
         let labels_owned: Vec<String> = vec![
             "Skins".to_string(),
-            "Capes".to_string(),
+            "Store".to_string(),
             "Headwear".to_string(),
             "Wings".to_string(),
             "Pets".to_string(),
@@ -5311,7 +5316,7 @@ impl App {
         );
         let hint = match self.looks_tab {
             0 => "Upload and preview the skin of your account",
-            1 => "Noxil Cape (free) and animated HD capes: buy with Noxil Coins in the Store",
+            1 => "STORE: free Noxil Cape, 5 animated HD capes, 3D Wings and 3D Pets — buy with Noxil Coins",
             5 => "Create capes and see reviews in the community marketplace",
             2 => "Headwear made by Noxil Client",
             3 => "3D Wings: buy with Noxil Coins in the Store",
@@ -5546,13 +5551,14 @@ impl App {
                                     } else if want_pets {
                                         is_pet_listing(l)
                                     } else {
-                                        is_store_listing(l) && !is_wing_listing(l) && !is_pet_listing(l)
+                                        is_store_listing(l)
                                     }
                                 })
                                 .cloned()
                                 .collect()
                         })
                         .unwrap_or_default();
+                    let loading = state.is_none();
                     let area_h = content.height().max(120.0);
                     egui::ScrollArea::vertical()
                         .id_salt(("store-tab-scroll", self.looks_tab))
@@ -5568,7 +5574,9 @@ impl App {
                                     ui,
                                     &sp,
                                     full_w,
-                                    if want_wings {
+                                    if loading {
+                                        "Loading the Store..."
+                                    } else if want_wings {
                                         "No wings in the store yet"
                                     } else if want_pets {
                                         "No pets in the store yet"
@@ -6185,21 +6193,21 @@ fn preview_wings(painter: &egui::Painter, prev: Rect, style: &str, time: f32) {
     } else {
         [(6, 20, 46), (22, 114, 216), (184, 240, 255)]
     };
-    let root_base = egui::pos2(prev.center().x, prev.top() + 62.0);
+    let root_base = egui::pos2(prev.center().x, prev.top() + 66.0);
     for side in [-1.0f32, 1.0] {
         for layer in 0..2 {
             let count: i32 = if layer == 0 { 7 } else { 5 };
             for i in 0..count {
                 let tt = i as f32 / (count - 1) as f32;
-                let base_deg = if layer == 0 { -34.0 + i as f32 * 16.0 } else { -20.0 + i as f32 * 14.0 };
+                let base_deg = if layer == 0 { -10.0 + i as f32 * 11.5 } else { -2.0 + i as f32 * 15.0 };
                 let deg = base_deg + (time * 2.2 + i as f32 * 0.35 + layer as f32).sin() * 6.0;
                 let a = deg.to_radians();
                 let len = if layer == 0 {
-                    28.0 + 12.0 * (tt * std::f32::consts::PI).sin()
+                    24.0 + 16.0 * (tt * std::f32::consts::PI).sin()
                 } else {
-                    18.0 + 7.0 * (tt * std::f32::consts::PI).sin()
+                    15.0 + 9.0 * (tt * std::f32::consts::PI).sin()
                 };
-                let root = egui::pos2(root_base.x + side * 2.0, root_base.y);
+                let root = egui::pos2(root_base.x + side * 5.0, root_base.y);
                 let dx = a.cos();
                 let dy = -a.sin();
                 let tip = egui::pos2(root.x + side * dx * len, root.y + dy * len);

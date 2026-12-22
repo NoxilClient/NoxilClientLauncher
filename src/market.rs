@@ -1045,7 +1045,7 @@ impl App {
             self.market.reject_dialog = None;
             self.market.next_fetch = 0.0;
         }
-        if self.page == Page::Market
+        if (self.page == Page::Market || self.page == Page::Looks)
             && !uuid.is_empty()
             && !self.market.busy
             && self.time >= self.market.next_fetch

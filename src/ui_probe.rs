@@ -67,7 +67,14 @@ pub fn capture(app: &mut App, ctx: &egui::Context) {
         "console" => app.go(Page::Console),
         "server" => app.go(Page::Server),
         "stats" => app.go(Page::Stats),
-        "looks" => app.go(Page::Looks),
+        "looks" => {
+            if let Ok(tab) = std::env::var("NOXIL_LOOKS_TAB") {
+                if let Ok(value) = tab.parse::<u8>() {
+                    app.looks_tab = value.min(4);
+                }
+            }
+            app.go(Page::Looks);
+        }
         "market" => app.go(Page::Market),
         "market_mine" => {
             app.go(Page::Market);
