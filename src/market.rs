@@ -946,10 +946,22 @@ impl MarketApp {
         if !self.anim_textures.contains_key(&cape.id) {
             let bytes = b64_decode(&cape.png)?;
             let (pixels, w, h) = png_image(&bytes)?;
-            if w != ANIM_W || h < ANIM_FRAME_H * ANIM_MIN_FRAMES || h % ANIM_FRAME_H != 0 {
+            if w != ANIM_W {
                 return None;
             }
-            let frames = h / ANIM_FRAME_H;
+            // Community strips can be divisible by both 128 and 176: prefer the
+            // legacy 176 px frames when the count fits, otherwise use 128 px frames.
+            let frame_h = if h >= LEGACY_ANIM_FRAME_H * ANIM_MIN_FRAMES
+                && h % LEGACY_ANIM_FRAME_H == 0
+                && h / LEGACY_ANIM_FRAME_H <= 24
+            {
+                LEGACY_ANIM_FRAME_H
+            } else if h >= ANIM_FRAME_H * ANIM_MIN_FRAMES && h % ANIM_FRAME_H == 0 {
+                ANIM_FRAME_H
+            } else {
+                return None;
+            };
+            let frames = h / frame_h;
             let tail = String::from_utf8_lossy(&bytes[bytes.len().saturating_sub(48)..]);
             let delay = tail
                 .rfind("NOXILMS=")
