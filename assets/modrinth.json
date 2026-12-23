@@ -1,0 +1,2056 @@
+{
+ "modpack": [
+  {
+   "slug": "fabulously-optimized",
+   "title": "Fabulously Optimized",
+   "author": "robotkoer",
+   "desc": "Beautiful graphics, speedy performance and familiar features in a simple package. Wilderness Bound beta!",
+   "downloads": 19757639,
+   "follows": 5148,
+   "categories": [
+    "fabric",
+    "lightweight",
+    "multiplayer",
+    "optimization"
+   ],
+   "icon": "https://cdn.modrinth.com/data/1KVo5zza/d8152911f8fd5d7e9a8c499fe89045af81fe816e_96.webp"
+  },
+  {
+   "slug": "zombie-invade-100-days",
+   "title": "Zombie Invade 100 Days",
+   "author": "FlameFire",
+   "desc": "\u50f5\u5c38\u5165\u4fb5 100 \u5929\uff08\u9ad8\u7248\u672c\u60ca\u53d8\u91cd\u5236\uff09\u2014\u2014 Same as Forge Labs 100 Days Zombie Apocalypse in new Minecraft",
+   "downloads": 15444229,
+   "follows": 686,
+   "categories": [
+    "challenging",
+    "combat",
+    "forge",
+    "multiplayer"
+   ],
+   "icon": "https://cdn.modrinth.com/data/l9m9tuPN/fefe3f67c37744344d100638452c7bf059d586a1_96.webp"
+  },
+  {
+   "slug": "cobblemon-fabric",
+   "title": "Cobblemon Official Modpack [Fabric]",
+   "author": "CobbledStudios",
+   "desc": "The official modpack of the Cobblemon mod, for Fabric!",
+   "downloads": 11584388,
+   "follows": 2812,
+   "categories": [
+    "adventure",
+    "fabric",
+    "lightweight",
+    "multiplayer",
+    "optimization"
+   ],
+   "icon": "https://cdn.modrinth.com/data/5FFgwNNP/e7f9ee2e9d361623847853fe2ddce42f519ee64f.png"
+  },
+  {
+   "slug": "cobbleverse",
+   "title": "COBBLEVERSE - Pokemon Adventure [Cobblemon]",
+   "author": "LUMYVERSE",
+   "desc": "Start a true Pok\u00e9mon adventure in Minecraft: Cobblemon 1.8.4 | ALL 1025 Pok\u00e9mon! | Mega Evolutions | Gyms & Badges | Starter Kit | Unique Structures | Custom Music | Shaders | Optimized | So much more! [1.21.1]",
+   "downloads": 7467716,
+   "follows": 2222,
+   "categories": [
+    "adventure",
+    "challenging",
+    "fabric",
+    "lightweight",
+    "multiplayer",
+    "optimization"
+   ],
+   "icon": "https://cdn.modrinth.com/data/Jkb29YJU/581ecf54530972afb18a04660afd820f2f24f6c7.png"
+  },
+  {
+   "slug": "battlearmorytacz",
+   "title": "BattleArmory TACZ",
+   "author": "JZ_zhenmeng",
+   "desc": "\u538c\u5026\u4e86\u6bcf\u6b21\u5f00\u5c40\u90fd\u662f\u4e00\u6837\u7684\u94bb\u77f3\u5251\u548c\u5f13\uff1fBattleArmory \u8ba9\u4f60\u6bcf\u573a\u91cd\u751f\u90fd\u50cf\u5f00\u76f2\u76d2\u2014\u2014400+ \u73b0\u4ee3\u67aa\u68b0\u968f\u673a\u914d\u53d1\uff0c\u4ece\u4f7f\u547d\u53ec\u5524\u7684\u7ecf\u5178\u6b65\u67aa\u5230\u8d5b\u535a\u670b\u514b\u79d1\u5e7b\u6740\u5668\uff0c\u914d\u4e0a CS \u7ecf\u5178\u5730\u56fe\u548c\u6218\u672f\u6295\u63b7\u7269\uff0c\u5f00\u5c40\u5c31\u662f 80 \u5e27+\u4e1d\u6ed1\u521a\u67aa\u3002** \u8fd9\u4e0d\u662f\u6a21\u7ec4\u4f53\u9a8c\u5361\uff0c\u8fd9\u662f\u5b8c\u5168\u514d\u8d39\u7684 1.20.1 \u6218\u672f\u67aa\u6218\u6574\u5408\u5305\uff0c\u4e0b\u8f7d\u542f\u52a8\uff0c\u76f4\u63a5\u5f00\u6218\u3002",
+   "downloads": 3831853,
+   "follows": 112,
+   "categories": [
+    "combat",
+    "forge",
+    "multiplayer",
+    "neoforge",
+    "optimization"
+   ],
+   "icon": "https://cdn.modrinth.com/data/rQiXwLhB/1f8cafea7dcd59dff7dc58cad7a17ae0424847a2_96.webp"
+  },
+  {
+   "slug": "better-mc-fabric-bmc2",
+   "title": "Better MC [FABRIC] - BMC2",
+   "author": "SHXRKIE",
+   "desc": "Version 1.20 | A Proper Vanilla+ Modpack | Don't play Vanilla play this!",
+   "downloads": 3760275,
+   "follows": 1552,
+   "categories": [
+    "adventure",
+    "combat",
+    "fabric",
+    "kitchen-sink",
+    "lightweight",
+    "multiplayer",
+    "optimization"
+   ],
+   "icon": "https://cdn.modrinth.com/data/shFhR8Vx/a19c2bcb51d38f32f138d3607e91cb2b7b8e387f_96.webp"
+  },
+  {
+   "slug": "sodiumplus",
+   "title": "Sodium Plus",
+   "author": "NoSadBeHappy",
+   "desc": "A client-side optimization modpack with a few extra tweaks.",
+   "downloads": 2987486,
+   "follows": 665,
+   "categories": [
+    "fabric",
+    "lightweight",
+    "multiplayer",
+    "optimization",
+    "quilt"
+   ],
+   "icon": "https://cdn.modrinth.com/data/ch7UHY2J/cf0150ba8d6c01144974709a27b23bba93c0fc9e.png"
+  },
+  {
+   "slug": "vanilla-perfected",
+   "title": "Vanilla Perfected",
+   "author": "demonjoeTV",
+   "desc": "A compilation of Vanilla Plus mods & packs to perfect the Minecraft experience without drifting too far from the feel of the base game!",
+   "downloads": 2728903,
+   "follows": 2649,
+   "categories": [
+    "adventure",
+    "fabric",
+    "lightweight",
+    "optimization"
+   ],
+   "icon": "https://cdn.modrinth.com/data/1ocGzRHv/ebec737126db7637001194ca5560ae58413d338f_96.webp"
+  },
+  {
+   "slug": "the-pixelmon-modpack",
+   "title": "The Pixelmon Modpack",
+   "author": "Pixelmon",
+   "desc": "This Modpack includes everything you need as a pre-built Pixelmon exerience - The Pixelmon Mod, The Pixelmon OST, Journeymap, BYG, Natures/Explorers Compass.",
+   "downloads": 2434217,
+   "follows": 354,
+   "categories": [
+    "adventure",
+    "forge",
+    "neoforge",
+    "quests"
+   ],
+   "icon": "https://cdn.modrinth.com/data/vwgtbO0y/e16493aab7b0a32a2c9920cb0d89ebe06c4b3726_96.webp"
+  },
+  {
+   "slug": "better-mc-forge-bmc4",
+   "title": "Better MC [FORGE] - BMC4",
+   "author": "SHXRKIE",
+   "desc": "Version 1.20.1 | A Proper Vanilla+ Modpack | Don't play Vanilla play this!",
+   "downloads": 2341927,
+   "follows": 700,
+   "categories": [
+    "adventure",
+    "combat",
+    "forge",
+    "kitchen-sink",
+    "lightweight",
+    "multiplayer"
+   ],
+   "icon": "https://cdn.modrinth.com/data/4BV47HRn/7f5ef7cc61b2593609aabef3ed07a866a4f11b73_96.webp"
+  },
+  {
+   "slug": "prominence-2-fabric",
+   "title": "Prominence\u2122 II: Hasturian Era",
+   "author": "ElocinDev",
+   "desc": "Lore-rich RPG modpack built on custom content. Level up and get stronger with the Talent Tree, forge and upgrade your own artifact weapon, and fight powerful bosses to stop the Void\u2019s invasion.",
+   "downloads": 2240460,
+   "follows": 1557,
+   "categories": [
+    "adventure",
+    "combat",
+    "fabric",
+    "magic",
+    "multiplayer",
+    "quests",
+    "technology"
+   ],
+   "icon": "https://cdn.modrinth.com/data/EGs3lC8D/a0d0d63375454061b73003d0a47dd92503604a64_96.webp"
+  },
+  {
+   "slug": "slimes-adventure",
+   "title": "Slimes Adventure",
+   "author": "NotWindx",
+   "desc": "Tensura: that time i got reincarnated as a slime modpack with many features",
+   "downloads": 2114660,
+   "follows": 557,
+   "categories": [
+    "adventure",
+    "challenging",
+    "combat",
+    "fabric",
+    "forge",
+    "magic",
+    "optimization"
+   ],
+   "icon": "https://cdn.modrinth.com/data/8yKzGJOG/707a64c36eb8fc59be69538e619e81bca15c6b3a_96.webp"
+  },
+  {
+   "slug": "skyblock-enhanced",
+   "title": "SkyBlock Enhanced (Hypixel)",
+   "author": "Kd_Gaming1",
+   "desc": "The only Hypixel SkyBlock modpack you need. Built for modern Minecraft \u2014 60+ optimized mods, a guided setup wizard, and a config system no other pack comes close to match.",
+   "downloads": 2077992,
+   "follows": 222,
+   "categories": [
+    "adventure",
+    "fabric",
+    "multiplayer",
+    "optimization"
+   ],
+   "icon": "https://cdn.modrinth.com/data/e0oMrxjp/ee51624899235196ffce9c5d25a3c7e87ad9c224_96.webp"
+  },
+  {
+   "slug": "cave-horror-project-modpack",
+   "title": "Cave Horror Project 1",
+   "author": "JustErikSK",
+   "desc": "Forge 1.20.1 | Chapter 6 is out! | Best horror modpack with quests and story! PLAY NOW!",
+   "downloads": 1947042,
+   "follows": 341,
+   "categories": [
+    "adventure",
+    "challenging",
+    "combat",
+    "forge",
+    "multiplayer",
+    "quests"
+   ],
+   "icon": "https://cdn.modrinth.com/data/KRCZSt8F/c4d75fff6ec08ab30061fbd60e6b88384b8a64e1_96.webp"
+  },
+  {
+   "slug": "optifabric-modpack",
+   "title": "OptiFabric",
+   "author": "Creanter",
+   "desc": "Best alternative to OptiFine",
+   "downloads": 1780347,
+   "follows": 550,
+   "categories": [
+    "adventure",
+    "combat",
+    "fabric",
+    "lightweight",
+    "multiplayer",
+    "optimization"
+   ],
+   "icon": "https://cdn.modrinth.com/data/bHUKuhiA/549df2be0790089fac5a535536acce8f315081aa_96.webp"
+  },
+  {
+   "slug": "cobblemondelta",
+   "title": "Cobblemon Delta",
+   "author": "ItsJustChris",
+   "desc": "Pokemon Cobblemon Pack - QoL and Performance mods! The server included in the pack has Mega Evolution, Paradox Pokemon, Area Zero, Real Player Gyms, Raids, Dungeons, Pokemon Fishing!",
+   "downloads": 1720864,
+   "follows": 344,
+   "categories": [
+    "adventure",
+    "fabric",
+    "lightweight",
+    "multiplayer",
+    "optimization",
+    "quests"
+   ],
+   "icon": "https://cdn.modrinth.com/data/C9FChyZ3/b4391701477ebf0f75458de085ce5c7deb6af199.png"
+  },
+  {
+   "slug": "fps",
+   "title": "FPS Modpack",
+   "author": "MIRRONAKE",
+   "desc": "Minimal modpack optimized for improving game performance. \n\nIncludes only essential mods to boost FPS and reduce system load while maintaining stability and smooth gameplay.",
+   "downloads": 1706288,
+   "follows": 410,
+   "categories": [
+    "fabric",
+    "lightweight",
+    "multiplayer",
+    "optimization"
+   ],
+   "icon": "https://cdn.modrinth.com/data/nJ2Rn3SV/cddbd72f523039258faf0c28122a3e0164341b6b_96.webp"
+  },
+  {
+   "slug": "fresh-smooth",
+   "title": "Fresh & Smooth",
+   "author": "EnderPacks",
+   "desc": "Making Minecraft As Animated, and As Fresh As possible while remaining fully client-based (similar to Actions & Stuff pack)",
+   "downloads": 1594781,
+   "follows": 1945,
+   "categories": [
+    "adventure",
+    "fabric",
+    "lightweight",
+    "multiplayer",
+    "neoforge",
+    "optimization"
+   ],
+   "icon": "https://cdn.modrinth.com/data/ICQPO4fX/695efeeb8691d1e5d2a44729563b11d8f55d075a_96.webp"
+  },
+  {
+   "slug": "create_plus",
+   "title": "Create+",
+   "author": "Sshmoob",
+   "desc": "A simple, optimized, Vanilla+ pack, with the special exception of Create (and its addons). Now with Create: Aeronautics!",
+   "downloads": 1538050,
+   "follows": 674,
+   "categories": [
+    "adventure",
+    "forge",
+    "lightweight",
+    "multiplayer",
+    "neoforge",
+    "optimization",
+    "technology"
+   ],
+   "icon": "https://cdn.modrinth.com/data/t1tOiUHZ/02e664d639c9ad8fed670148dbcc22a26d59e992_96.webp"
+  },
+  {
+   "slug": "remarkably",
+   "title": "Remarkably Optimized",
+   "author": "ThatDeeJay",
+   "desc": "1.16.5-26.3 | A performance mod pack to save your computer from doubling as a starchy spud with a remarkably optimized collection of mods!",
+   "downloads": 1515073,
+   "follows": 681,
+   "categories": [
+    "fabric",
+    "lightweight",
+    "multiplayer",
+    "optimization"
+   ],
+   "icon": "https://cdn.modrinth.com/data/MNW3LUwK/261aff94d278ed76dca6abf3e50bd589d58a55d6_96.webp"
+  },
+  {
+   "slug": "aged",
+   "title": "Aged",
+   "author": "xR4YM0ND",
+   "desc": "realistic / medieval / progression based modpack for Fabric 1.21.1",
+   "downloads": 1514157,
+   "follows": 2567,
+   "categories": [
+    "adventure",
+    "challenging",
+    "combat",
+    "fabric",
+    "multiplayer",
+    "optimization"
+   ],
+   "icon": "https://cdn.modrinth.com/data/i4XHCd7Q/08f0c63df56b34270bc77d39fa8e448de20b7c05.png"
+  },
+  {
+   "slug": "rso",
+   "title": "\u7ea2\u77f3\u751f\u7535\u4f18\u5316\u3010Redstone Survival Optimization\u3011",
+   "author": "moonboss666",
+   "desc": "\u4e00\u4e2a\u7ea2\u77f3\u73a9\u5bb6\u5fc5\u5907\u7684\u6574\u5408\u5305\uff0c\u8f7b\uff0c\u5feb\uff0c\u5c0f\uff0c\u662f\u4ed6\u7684\u7279\u70b9\uff01A must-have integration package for a Redstone player, light, fast, and small, are his characteristics!",
+   "downloads": 1315272,
+   "follows": 126,
+   "categories": [
+    "fabric",
+    "lightweight",
+    "multiplayer",
+    "optimization"
+   ],
+   "icon": "https://cdn.modrinth.com/data/1Fv3GHYS/858eb9b338685b41a68d6183ad6af7b4ae2da841_96.webp"
+  },
+  {
+   "slug": "pokemon-elysium",
+   "title": "Pokemon Elysium",
+   "author": "Chubblezap",
+   "desc": "Modpack originally made for the Pokemon Elysium server, a Cobblemon-focused pack with hints of low-tech steampunk.",
+   "downloads": 1275397,
+   "follows": 134,
+   "categories": [
+    "adventure",
+    "combat",
+    "fabric",
+    "kitchen-sink",
+    "lightweight",
+    "multiplayer"
+   ],
+   "icon": "https://cdn.modrinth.com/data/fgUCZ5nU/11dcbe1c82b94f810c6c612a51f91e24cdc4e4c1.png"
+  },
+  {
+   "slug": "skyblocker-modpack",
+   "title": "Skyblocker Modpack - Hypixel Skyblock",
+   "author": "Wohlhabend",
+   "desc": "A Hypixel Skyblock Modpack with common client-side utilities, along with the Skyblocker mod.",
+   "downloads": 1154236,
+   "follows": 228,
+   "categories": [
+    "fabric",
+    "lightweight",
+    "multiplayer"
+   ],
+   "icon": "https://cdn.modrinth.com/data/KmiWHzQ4/62f2e3a020f761f275f0a7f3ebca3327576edb4c.png"
+  },
+  {
+   "slug": "ardacraft",
+   "title": "ArdaCraft",
+   "author": "Fornad",
+   "desc": "The modpack for the ArdaCraft server, a Lord of the Rings project re-creating J.R.R. Tolkien's Middle-earth in Minecraft.",
+   "downloads": 1153747,
+   "follows": 608,
+   "categories": [
+    "adventure",
+    "fabric",
+    "multiplayer",
+    "optimization"
+   ],
+   "icon": "https://cdn.modrinth.com/data/X2bWRWhV/c4ad8a059dc9a909e70ff18657e92bc3c2c26fd5_96.webp"
+  },
+  {
+   "slug": "hoplite-for-lunar-client",
+   "title": "Hoplite for Lunar Client",
+   "author": "LunarClient",
+   "desc": "Tailor-made list of popular mods to enhance your gameplay experience on Hoplite through Lunar Client, including in-game proximity voice chat.",
+   "downloads": 1086668,
+   "follows": 95,
+   "categories": [
+    "combat",
+    "fabric",
+    "multiplayer",
+    "optimization"
+   ],
+   "icon": "https://cdn.modrinth.com/data/oVn5uNcU/c1f6453f98e7c44865e85c15f6779fe50d07f73b_96.webp"
+  },
+  {
+   "slug": "landscapes-reimagined-genesis",
+   "title": "Landscapes Reimagined Genesis",
+   "author": "M0nkeyPr0grammer",
+   "desc": "Dive into adventure with our mod pack! Explore Terralith, marvel at YUNG's, MES, and MVS Structures; embrace the iconic Create mod and addons, pristine performance mods, embark on a captivating questline, and more!",
+   "downloads": 1074670,
+   "follows": 627,
+   "categories": [
+    "adventure",
+    "challenging",
+    "combat",
+    "fabric",
+    "lightweight",
+    "multiplayer",
+    "optimization",
+    "quests"
+   ],
+   "icon": "https://cdn.modrinth.com/data/MdznSbKA/5b106d3f8e7f42ab1613e1b6f08da918d2c6eb90_96.webp"
+  },
+  {
+   "slug": "realisticcraft",
+   "title": "RealisticCraft",
+   "author": "brynblack",
+   "desc": "Taking Minecraft realism to the next level.",
+   "downloads": 1000292,
+   "follows": 648,
+   "categories": [
+    "adventure",
+    "challenging",
+    "combat",
+    "fabric"
+   ],
+   "icon": "https://cdn.modrinth.com/data/7zBMp9RO/6f1aa9007d4ead1e330c0cd9f499c9a8c2bd3779_96.webp"
+  }
+ ],
+ "mod": [
+  {
+   "slug": "fabric-api",
+   "title": "Fabric API",
+   "author": "modmuss50",
+   "desc": "Lightweight and modular API providing common hooks and intercompatibility measures utilized by mods using the Fabric toolchain.",
+   "downloads": 294645800,
+   "follows": 38206,
+   "categories": [
+    "fabric",
+    "library"
+   ],
+   "icon": "https://cdn.modrinth.com/data/P7dR8mSH/icon.png"
+  },
+  {
+   "slug": "sodium",
+   "title": "Sodium",
+   "author": "jellysquid3",
+   "desc": "A high-performance rendering engine replacement for Minecraft, which greatly improves frame rates and reduces micro-stutter.",
+   "downloads": 259174712,
+   "follows": 43262,
+   "categories": [
+    "fabric",
+    "neoforge",
+    "optimization",
+    "quilt"
+   ],
+   "icon": "https://cdn.modrinth.com/data/AANobbMI/295862f4724dc3f78df3447ad6072b2dcd3ef0c9_96.webp"
+  },
+  {
+   "slug": "iris",
+   "title": "Iris Shaders",
+   "author": "coderbot",
+   "desc": "A modern shader pack loader for Minecraft intended to be compatible with existing OptiFine shader packs",
+   "downloads": 199186338,
+   "follows": 31072,
+   "categories": [
+    "decoration",
+    "fabric",
+    "neoforge",
+    "optimization",
+    "quilt"
+   ],
+   "icon": "https://cdn.modrinth.com/data/YL57xq9U/18d0e7f076d3d6ed5bedd472b853909aac5da202_96.webp"
+  },
+  {
+   "slug": "entityculling",
+   "title": "Entity Culling",
+   "author": "tr7zw",
+   "desc": "Using async path-tracing to hide Block-/Entities that are not visible",
+   "downloads": 194921021,
+   "follows": 18476,
+   "categories": [
+    "babric",
+    "fabric",
+    "forge",
+    "neoforge",
+    "optimization",
+    "quilt"
+   ],
+   "icon": "https://cdn.modrinth.com/data/NNAgCjsB/7873452d6cede4daed12da3d7d8c193ab88b4fd6_96.webp"
+  },
+  {
+   "slug": "cloth-config",
+   "title": "Cloth Config API",
+   "author": "shedaniel",
+   "desc": "Configuration Library for Minecraft Mods",
+   "downloads": 190767835,
+   "follows": 17277,
+   "categories": [
+    "fabric",
+    "forge",
+    "library",
+    "neoforge"
+   ],
+   "icon": "https://cdn.modrinth.com/data/9s6osm5g/ed8a2316cbb6f4fc5f510e8e13a59a85cbbbff4d_96.webp"
+  },
+  {
+   "slug": "ferrite-core",
+   "title": "FerriteCore",
+   "author": "malte0811",
+   "desc": "Memory usage optimizations",
+   "downloads": 171965452,
+   "follows": 17159,
+   "categories": [
+    "fabric",
+    "forge",
+    "neoforge",
+    "optimization",
+    "quilt",
+    "utility"
+   ],
+   "icon": "https://cdn.modrinth.com/data/uXXizFIs/222a126f26f8f9ae1eb339f3b767677f18bff31f_96.webp"
+  },
+  {
+   "slug": "modmenu",
+   "title": "Mod Menu",
+   "author": "Prospector",
+   "desc": "Adds a mod menu to view the list of mods you have installed.",
+   "downloads": 165459981,
+   "follows": 28477,
+   "categories": [
+    "fabric",
+    "quilt",
+    "utility"
+   ],
+   "icon": "https://cdn.modrinth.com/data/mOgUt4GM/5a20ed1450a0e1e79a1fe04e61bb4e5878bf1d20.png"
+  },
+  {
+   "slug": "lithium",
+   "title": "Lithium",
+   "author": "jellysquid3",
+   "desc": "No-compromises game logic optimization mod, useful for both single-player games and multi-player servers.",
+   "downloads": 148022165,
+   "follows": 24550,
+   "categories": [
+    "fabric",
+    "neoforge",
+    "optimization",
+    "quilt"
+   ],
+   "icon": "https://cdn.modrinth.com/data/gvQqBUqZ/bcc8686c13af0143adf4285d741256af824f70b7_96.webp"
+  },
+  {
+   "slug": "immediatelyfast",
+   "title": "ImmediatelyFast",
+   "author": "RaphiMC",
+   "desc": "Speed up immediate mode rendering in Minecraft",
+   "downloads": 141665904,
+   "follows": 12124,
+   "categories": [
+    "fabric",
+    "forge",
+    "neoforge",
+    "optimization",
+    "quilt"
+   ],
+   "icon": "https://cdn.modrinth.com/data/5ZwdcRci/e57b6b451425692ac17ad322d5e14bea686a383a_96.webp"
+  },
+  {
+   "slug": "yacl",
+   "title": "YetAnotherConfigLib (YACL)",
+   "author": "isxander",
+   "desc": "A builder-based configuration library for Minecraft!",
+   "downloads": 138562473,
+   "follows": 10036,
+   "categories": [
+    "fabric",
+    "forge",
+    "library",
+    "management",
+    "neoforge",
+    "quilt",
+    "utility"
+   ],
+   "icon": "https://cdn.modrinth.com/data/1eAoo2KR/08c0cd32515e260f4bb20bbc0696510041523f9a_96.webp"
+  },
+  {
+   "slug": "fabric-language-kotlin",
+   "title": "Fabric Language Kotlin",
+   "author": "modmuss50",
+   "desc": "This is a mod that enables usage of the Kotlin programming language for Fabric mods.",
+   "downloads": 134059236,
+   "follows": 11507,
+   "categories": [
+    "fabric",
+    "library"
+   ],
+   "icon": "https://cdn.modrinth.com/data/Ha28R6CL/72c3d74aeb665e45aea93a945a01474cbce3b7da_96.webp"
+  },
+  {
+   "slug": "xaeros-minimap",
+   "title": "Xaero's Minimap",
+   "author": "thexaero",
+   "desc": "Displays a map of the nearby world terrain, players, mobs, entities in the corner of your screen. Lets you create waypoints which help you find the locations you've marked.",
+   "downloads": 123013100,
+   "follows": 19670,
+   "categories": [
+    "adventure",
+    "fabric",
+    "forge",
+    "neoforge",
+    "quilt",
+    "transportation",
+    "utility"
+   ],
+   "icon": "https://cdn.modrinth.com/data/1bokaNcj/354080f65407e49f486fcf9c4580e82c45ae63b8_96.webp"
+  },
+  {
+   "slug": "entitytexturefeatures",
+   "title": "[ETF] Entity Texture Features",
+   "author": "Traben",
+   "desc": "Emissive, Random & Custom texture support for entities in resourcepacks just like Optifine but for Fabric",
+   "downloads": 114220122,
+   "follows": 10940,
+   "categories": [
+    "decoration",
+    "fabric",
+    "forge",
+    "neoforge",
+    "quilt",
+    "utility"
+   ],
+   "icon": "https://cdn.modrinth.com/data/BVzZfTc1/af683d206d50b05258d865b0d6e4aa2f2cee12f2_96.webp"
+  },
+  {
+   "slug": "architectury-api",
+   "title": "Architectury API",
+   "author": "shedaniel",
+   "desc": "An intermediary api aimed to ease developing multiplatform mods.",
+   "downloads": 111194547,
+   "follows": 7858,
+   "categories": [
+    "fabric",
+    "forge",
+    "library",
+    "neoforge",
+    "quilt"
+   ],
+   "icon": "https://cdn.modrinth.com/data/lhGA9TYQ/05fe3a61c28faaccaec3533b92e1b321edde7bf6_96.webp"
+  },
+  {
+   "slug": "sodium-extra",
+   "title": "Sodium Extra",
+   "author": "FlashyReese",
+   "desc": "A Sodium addon that adds features that shouldn't be in Sodium.",
+   "downloads": 109971399,
+   "follows": 14031,
+   "categories": [
+    "cursed",
+    "fabric",
+    "neoforge",
+    "optimization",
+    "quilt",
+    "utility"
+   ],
+   "icon": "https://cdn.modrinth.com/data/PtjYWJkn/0df4fb22a11e1dcb5e83cb0aadd275b571aca7a9_96.webp"
+  },
+  {
+   "slug": "veinminer",
+   "title": "VeinMiner",
+   "author": "Miraculixx",
+   "desc": "Mine the whole vein on mining a single ore/block. Make the tedious mining experience to something satisfying and fun! FTB Ultimine alternative",
+   "downloads": 109510774,
+   "follows": 7222,
+   "categories": [
+    "bukkit",
+    "cursed",
+    "datapack",
+    "equipment",
+    "fabric",
+    "folia",
+    "forge",
+    "game-mechanics",
+    "neoforge",
+    "paper",
+    "purpur",
+    "quilt",
+    "spigot",
+    "technology",
+    "utility"
+   ],
+   "icon": "https://cdn.modrinth.com/data/OhduvhIc/5ea1f538e66ee4d4e5e571ad952cba0e06e0bd5c.png"
+  },
+  {
+   "slug": "entity-model-features",
+   "title": "[EMF] Entity Model Features",
+   "author": "Traben",
+   "desc": "EMF is an, OptiFine format, Custom Entity Model replacement mod available for Fabric and Forge.",
+   "downloads": 108296493,
+   "follows": 10462,
+   "categories": [
+    "decoration",
+    "fabric",
+    "forge",
+    "mobs",
+    "neoforge",
+    "quilt",
+    "utility"
+   ],
+   "icon": "https://cdn.modrinth.com/data/4I1XuqiY/6e5bbd0d06b1741bfdab6c0cfab6de8fdaf0064c_96.webp"
+  },
+  {
+   "slug": "xaeros-world-map",
+   "title": "Xaero's World Map",
+   "author": "thexaero",
+   "desc": "Adds a full screen world map which shows you what you have explored in the world. Works great together with Xaero's Minimap.",
+   "downloads": 108078923,
+   "follows": 14841,
+   "categories": [
+    "adventure",
+    "fabric",
+    "forge",
+    "neoforge",
+    "quilt",
+    "transportation",
+    "utility"
+   ],
+   "icon": "https://cdn.modrinth.com/data/NcUtCpym/354080f65407e49f486fcf9c4580e82c45ae63b8_96.webp"
+  },
+  {
+   "slug": "appleskin",
+   "title": "AppleSkin",
+   "author": "squeek502",
+   "desc": "Food/hunger-related HUD improvements",
+   "downloads": 101510509,
+   "follows": 18998,
+   "categories": [
+    "fabric",
+    "food",
+    "forge",
+    "neoforge",
+    "quilt",
+    "utility"
+   ],
+   "icon": "https://cdn.modrinth.com/data/EsAfCjCV/icon.png"
+  },
+  {
+   "slug": "not-enough-animations",
+   "title": "Not Enough Animations",
+   "author": "tr7zw",
+   "desc": "Bringing first-person animations to the third-person",
+   "downloads": 96624237,
+   "follows": 9388,
+   "categories": [
+    "adventure",
+    "decoration",
+    "fabric",
+    "forge",
+    "neoforge"
+   ],
+   "icon": "https://cdn.modrinth.com/data/MPCX6s5C/b97fd5f7a893165052408b747286d6eb38d57abb_96.webp"
+  },
+  {
+   "slug": "reeses-sodium-options",
+   "title": "Reese's Sodium Options",
+   "author": "FlashyReese",
+   "desc": "Alternative Options Menu for Sodium",
+   "downloads": 90736503,
+   "follows": 9103,
+   "categories": [
+    "fabric",
+    "neoforge",
+    "quilt",
+    "utility"
+   ],
+   "icon": "https://cdn.modrinth.com/data/Bh37bMuy/icon.png"
+  },
+  {
+   "slug": "jei",
+   "title": "Just Enough Items (JEI)",
+   "author": "mezz",
+   "desc": "View Items and Recipes",
+   "downloads": 87759131,
+   "follows": 12017,
+   "categories": [
+    "fabric",
+    "forge",
+    "library",
+    "neoforge",
+    "utility"
+   ],
+   "icon": "https://cdn.modrinth.com/data/u6dRKJwZ/4a3f18ac0d096c9f8e9176984c44be4e58f94c89_96.webp"
+  },
+  {
+   "slug": "3dskinlayers",
+   "title": "3D Skin Layers",
+   "author": "tr7zw",
+   "desc": "Render the player skin layer in 3d!",
+   "downloads": 86590018,
+   "follows": 12260,
+   "categories": [
+    "adventure",
+    "decoration",
+    "fabric",
+    "forge",
+    "neoforge",
+    "quilt"
+   ],
+   "icon": "https://cdn.modrinth.com/data/zV5r3pPn/ff7010d4ec0275609866c8b0f603b25e25949c08_96.webp"
+  },
+  {
+   "slug": "modernfix",
+   "title": "ModernFix",
+   "author": "embeddedt",
+   "desc": "All-in-one mod that improves performance, reduces memory usage, and fixes many bugs. Compatible with all your favorite performance mods!",
+   "downloads": 86052947,
+   "follows": 7352,
+   "categories": [
+    "fabric",
+    "forge",
+    "neoforge",
+    "optimization",
+    "utility"
+   ],
+   "icon": "https://cdn.modrinth.com/data/nmDcB62a/2af94de5e08ae54567ee86b968fc7ce076d9fee5_96.webp"
+  },
+  {
+   "slug": "continuity",
+   "title": "Continuity",
+   "author": "Pepper_Bell",
+   "desc": "A Minecraft mod that allows for efficient connected textures",
+   "downloads": 81809043,
+   "follows": 17233,
+   "categories": [
+    "decoration",
+    "fabric",
+    "forge",
+    "neoforge",
+    "quilt",
+    "utility"
+   ],
+   "icon": "https://cdn.modrinth.com/data/1IjD5062/icon.png"
+  },
+  {
+   "slug": "veinminer-client",
+   "title": "VeinMiner Hotkey",
+   "author": "Miraculixx",
+   "desc": "Veinminer Addon - Use a hotkey to veinmine with a dynamic crosshair & block highlighting",
+   "downloads": 80964821,
+   "follows": 621,
+   "categories": [
+    "equipment",
+    "fabric",
+    "game-mechanics",
+    "neoforge",
+    "quilt",
+    "utility"
+   ],
+   "icon": "https://cdn.modrinth.com/data/dxa0Bm8m/3cfaaf9dcd74090bf78a03650ee43bf864d21ea5_96.webp"
+  },
+  {
+   "slug": "geckolib",
+   "title": "Geckolib",
+   "author": "Gecko",
+   "desc": "A 3D animation library for entities, blocks, items, armor, and more!",
+   "downloads": 79770312,
+   "follows": 3467,
+   "categories": [
+    "fabric",
+    "forge",
+    "game-mechanics",
+    "library",
+    "neoforge",
+    "quilt",
+    "utility"
+   ],
+   "icon": "https://cdn.modrinth.com/data/8BmcQJ2H/012d1aadbc754995de66e8c149a56aa10b63fe05_96.webp"
+  },
+  {
+   "slug": "simple-voice-chat",
+   "title": "Simple Voice Chat",
+   "author": "henkelmax",
+   "desc": "A working voice chat in Minecraft!",
+   "downloads": 78744655,
+   "follows": 15065,
+   "categories": [
+    "adventure",
+    "bukkit",
+    "bungeecord",
+    "fabric",
+    "folia",
+    "forge",
+    "neoforge",
+    "paper",
+    "purpur",
+    "quilt",
+    "social",
+    "spigot",
+    "utility",
+    "velocity",
+    "waterfall"
+   ],
+   "icon": "https://cdn.modrinth.com/data/9eGKb6K1/icon.png"
+  }
+ ],
+ "resourcepack": [
+  {
+   "slug": "fresh-animations",
+   "title": "Fresh Animations",
+   "author": "FreshLX",
+   "desc": "Make your game like the trailers! Dynamic animated entities to freshen your Minecraft experience.",
+   "downloads": 53471635,
+   "follows": 15074,
+   "categories": [
+    "16x",
+    "entities",
+    "minecraft",
+    "models",
+    "realistic",
+    "tweaks",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/50dA9Sha/3132c10e9e3c73fde9799720fd3da5561071708c_96.webp"
+  },
+  {
+   "slug": "translations-for-sodium",
+   "title": "Translations for Sodium",
+   "author": "robotkoer",
+   "desc": "Unofficial translations for the Sodium Minecraft mod",
+   "downloads": 23919016,
+   "follows": 1712,
+   "categories": [
+    "locale",
+    "minecraft",
+    "modded",
+    "tweaks",
+    "utility"
+   ],
+   "icon": "https://cdn.modrinth.com/data/yfDziwn1/907581019df45903df237952ce8d10ac37134cb5_96.webp"
+  },
+  {
+   "slug": "better-leaves",
+   "title": "Motschen's Better Leaves",
+   "author": "Motschen",
+   "desc": "Improves the appearance of leaves with high mod compatibility and performance!",
+   "downloads": 22184942,
+   "follows": 5682,
+   "categories": [
+    "minecraft",
+    "modded",
+    "models",
+    "realistic",
+    "tweaks",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/uvpymuxq/fe1a61998ae57dc6ad1a4bb028334c3c3925d22f_96.webp"
+  },
+  {
+   "slug": "chat-reporting-helper",
+   "title": "Chat Reporting Helper",
+   "author": "robotkoer",
+   "desc": "Adjusts game phrases to explain the player reporting functionality in a clearer way.",
+   "downloads": 18553554,
+   "follows": 291,
+   "categories": [
+    "locale",
+    "minecraft",
+    "realistic",
+    "simplistic",
+    "tweaks",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/tN4E9NfV/bfc2171527ac0d61843ec88ca9793dd0cb6fbd13_96.webp"
+  },
+  {
+   "slug": "low-on-fire",
+   "title": "Low On Fire",
+   "author": "Haikis",
+   "desc": "Low fire on your screen! Vanilla Friendly",
+   "downloads": 18210185,
+   "follows": 4000,
+   "categories": [
+    "16x",
+    "combat",
+    "minecraft",
+    "tweaks",
+    "utility",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/RRxvWKNC/06a7e7691a6da41798c255108a8563d7ffea171d.png"
+  },
+  {
+   "slug": "tras-fresh-player",
+   "title": "Fresh Moves",
+   "author": "IthanMendoza",
+   "desc": "This is EMF Player Animation resource pack. Gives fancy animations to the player entity. Compatible with animations from other mods. Like Quark's emotes, Parcool techniques and Not Enough Animations.",
+   "downloads": 15998811,
+   "follows": 4044,
+   "categories": [
+    "16x",
+    "equipment",
+    "minecraft",
+    "modded",
+    "models"
+   ],
+   "icon": "https://cdn.modrinth.com/data/slufHzC2/02b78db6655ad8dd6cfd847f99c76f7552c053ec_96.webp"
+  },
+  {
+   "slug": "fast-better-grass",
+   "title": "Fast Better Grass",
+   "author": "robotkoer",
+   "desc": "Makes grass and related blocks use the top texture on the sides. Works with other resource packs!",
+   "downloads": 14478197,
+   "follows": 2796,
+   "categories": [
+    "128x",
+    "16x",
+    "256x",
+    "32x",
+    "48x",
+    "512x+",
+    "64x",
+    "8x-",
+    "decoration",
+    "minecraft",
+    "models",
+    "realistic",
+    "simplistic",
+    "tweaks",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/dspVZXKP/5de0774f423d220fcd4e635b91f2bdfcb8a2b910.png"
+  },
+  {
+   "slug": "fullbright-ub",
+   "title": "Fullbright UB",
+   "author": "worldresourcepack",
+   "desc": "Experience Fullbright UB in Sodium, Optifine and Vanilla",
+   "downloads": 12792876,
+   "follows": 2844,
+   "categories": [
+    "core-shaders",
+    "environment",
+    "minecraft",
+    "simplistic",
+    "utility",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/ItHr72Fy/c28c5e4ae4e1e5ac726ff192855d16d2c15c83e2_96.webp"
+  },
+  {
+   "slug": "fresh-animations-extensions",
+   "title": "Fresh Animations: Extensions",
+   "author": "FreshLX",
+   "desc": "A combination of offical extension packs for Fresh Animations",
+   "downloads": 12307963,
+   "follows": 3685,
+   "categories": [
+    "16x",
+    "entities",
+    "minecraft",
+    "models",
+    "realistic",
+    "themed",
+    "tweaks",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/YAVTU8mK/2e83da75469cdec6d4558023cba611443b105c9e_96.webp"
+  },
+  {
+   "slug": "dramatic-skys",
+   "title": "Dramatic Skys",
+   "author": "thebaum64",
+   "desc": "Dramatic Skys is an add on pack that will make the skies in your game HD with realistic clouds and lighting. This pack works with any other resource pack, just simply add it over any other pack on the selection screen!",
+   "downloads": 11736991,
+   "follows": 3879,
+   "categories": [
+    "128x",
+    "16x",
+    "256x",
+    "32x",
+    "48x",
+    "512x+",
+    "64x",
+    "decoration",
+    "environment",
+    "minecraft",
+    "realistic",
+    "tweaks",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/2YyNMled/75af81c8e31ad9b2848bff6fc40c9d7232f3c3b0_96.webp"
+  },
+  {
+   "slug": "cobblemon-interface",
+   "title": "Cobblemon Interface",
+   "author": "VinnyStalck",
+   "desc": "Cobblemon inspired GUI Textures and Sounds",
+   "downloads": 10216141,
+   "follows": 402,
+   "categories": [
+    "16x",
+    "audio",
+    "core-shaders",
+    "gui",
+    "minecraft",
+    "modded",
+    "themed"
+   ],
+   "icon": "https://cdn.modrinth.com/data/gfiYlQU0/d3797ea2a31bc002182554d1e1957c3aa27aa877.png"
+  },
+  {
+   "slug": "new-glowing-ores",
+   "title": "New Glowing Ores",
+   "author": "GridExpert",
+   "desc": "Makes ores glow to make them more visible, and also adds connected outlines to them so you don't miss a single block. Mod support available",
+   "downloads": 8970182,
+   "follows": 4023,
+   "categories": [
+    "16x",
+    "blocks",
+    "decoration",
+    "minecraft",
+    "modded",
+    "tweaks",
+    "utility",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/oL18adaQ/2bb2608c4f8c4801cbbdd3c60673b3c2228c5027.png"
+  },
+  {
+   "slug": "fancy-crops",
+   "title": "(Bee's) Fancy Crops",
+   "author": "bebebea_loste",
+   "desc": "My take on prettier farming, compatible with mods",
+   "downloads": 8644764,
+   "follows": 4727,
+   "categories": [
+    "16x",
+    "blocks",
+    "items",
+    "minecraft",
+    "modded",
+    "models",
+    "themed",
+    "tweaks",
+    "utility",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/UGEVQ6t9/5c1e966b2b67c21750875d8517c994d975a729de_96.webp"
+  },
+  {
+   "slug": "e19_cobblemon_minimap_icons",
+   "title": "E19 - Cobblemon Minimap Icons",
+   "author": "Emery319",
+   "desc": "Cobblemon icons from MBCMechachu for Xaero's Minimap.",
+   "downloads": 8639072,
+   "follows": 428,
+   "categories": [
+    "64x",
+    "entities",
+    "gui",
+    "minecraft",
+    "modded"
+   ],
+   "icon": "https://cdn.modrinth.com/data/Va3BanZa/cc0f6a4a8f279148d4e8b65212d67fe47000d6e7.png"
+  },
+  {
+   "slug": "default-dark-mode",
+   "title": "Default Dark Mode",
+   "author": "nebulr",
+   "desc": "\ud83c\udf19 The Dark Mode Resource Pack for Minecraft: Java Edition",
+   "downloads": 8578455,
+   "follows": 4214,
+   "categories": [
+    "16x",
+    "core-shaders",
+    "gui",
+    "minecraft",
+    "modded",
+    "simplistic",
+    "themed",
+    "tweaks",
+    "utility",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/6SLU7tS5/f90001e4ebed860e7ae913f34c85d745f516a89b.png"
+  },
+  {
+   "slug": "low-fire-pack",
+   "title": "Low Fire",
+   "author": "Oculie",
+   "desc": "Lower your first-person fire to enhance visibility!",
+   "downloads": 8451085,
+   "follows": 853,
+   "categories": [
+    "16x",
+    "blocks",
+    "combat",
+    "minecraft",
+    "tweaks",
+    "utility",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/1jZGHJ05/f5121ce9e464ff6dc20b5de0127c52bfea6eb9f3_96.webp"
+  },
+  {
+   "slug": "bare-bones",
+   "title": "Bare Bones",
+   "author": "RobotPants",
+   "desc": "Minecraft with the style of the trailers",
+   "downloads": 8156509,
+   "follows": 3437,
+   "categories": [
+    "16x",
+    "blocks",
+    "entities",
+    "environment",
+    "equipment",
+    "gui",
+    "items",
+    "minecraft",
+    "simplistic",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/rox3U8B6/b502bd8b2a6048f635230da8e8a66eeb4383874b_96.webp"
+  },
+  {
+   "slug": "glowing-glints",
+   "title": "Enchantment Outlines",
+   "author": "tixul",
+   "desc": "Adds an outline to all enchantable tools.",
+   "downloads": 8112225,
+   "follows": 2406,
+   "categories": [
+    "16x",
+    "core-shaders",
+    "equipment",
+    "items",
+    "minecraft",
+    "simplistic",
+    "tweaks",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/A32gwfe8/9f4bd3edfdb3df167c64757f66b828eba664a616_96.webp"
+  },
+  {
+   "slug": "programmer-art-fix",
+   "title": "Programmer Art Fix",
+   "author": "THGABS",
+   "desc": "A patch for Programmer Art / classic texture",
+   "downloads": 7903537,
+   "follows": 753,
+   "categories": [
+    "16x",
+    "blocks",
+    "entities",
+    "items",
+    "minecraft",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/d1nRD7RG/73267422faa3188aed5be6c4445015157fc765a4_96.webp"
+  },
+  {
+   "slug": "faithful-64x",
+   "title": "Faithful 64x",
+   "author": "Faithful-Resource-Pack",
+   "desc": "An even more detailed experience with quadruple-resolution textures!",
+   "downloads": 7861694,
+   "follows": 2291,
+   "categories": [
+    "64x",
+    "minecraft",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/r4GILswZ/9ff7d3c66d6a263c158c2ef034b0361fdfbf354b.png"
+  },
+  {
+   "slug": "mandalas-gui-dark-mode",
+   "title": "Mandala's GUI - Dark mode",
+   "author": "CesarZorak",
+   "desc": "Mandala GUI is an elegant theme, in the style of Mandala Creations.\nIt is specifically made for people who like Dark mode.\nIt only changes the UI of Minecraft, without changing items or blocks.",
+   "downloads": 7577758,
+   "follows": 1487,
+   "categories": [
+    "16x",
+    "gui",
+    "items",
+    "minecraft",
+    "modded",
+    "simplistic",
+    "themed",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/h6zxsNVF/458fb1c1a7c10c19f7a4a58e99defb73e54fbc93.png"
+  },
+  {
+   "slug": "cobblemon-interface-modded",
+   "title": "Cobblemon Interface: Modded",
+   "author": "VinnyStalck",
+   "desc": "Mod support for the Cobblemon Interface resourcepack",
+   "downloads": 7102384,
+   "follows": 126,
+   "categories": [
+    "16x",
+    "gui",
+    "minecraft",
+    "modded",
+    "themed"
+   ],
+   "icon": "https://cdn.modrinth.com/data/5DF3hBIs/06d65ae681586ffd856d6aa1d1d7d297d92cf2c0.png"
+  },
+  {
+   "slug": "simple-grass-flowers",
+   "title": "Simple Grass Flowers",
+   "author": "2DWisp",
+   "desc": "Gives Grass, Podzol, Mycelium, Crimson Nylium, and Warped Nylium vanilla-friendly flowers, clovers, and rocks!",
+   "downloads": 6425492,
+   "follows": 2981,
+   "categories": [
+    "16x",
+    "blocks",
+    "decoration",
+    "environment",
+    "minecraft",
+    "simplistic",
+    "tweaks",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/ti9KkMHm/3d335c25a18ca44c7c2dd449eab25a7de82016eb.gif"
+  },
+  {
+   "slug": "rct-trainer-textures-plus",
+   "title": "Radical Cobblemon Trainer Textures Plus",
+   "author": "forestfire",
+   "desc": "A resource pack for the latest version of the Radical Cobblemon Trainers mod.",
+   "downloads": 6142354,
+   "follows": 112,
+   "categories": [
+    "16x",
+    "entities",
+    "minecraft",
+    "modded",
+    "models",
+    "themed"
+   ],
+   "icon": "https://cdn.modrinth.com/data/ARGDWSQq/0eddd91a58141336fb0c2e038f9eeae60f9caba1_96.webp"
+  },
+  {
+   "slug": "enchant-icons-countxd",
+   "title": "Enchant Icons",
+   "author": "CountXD",
+   "desc": "makes enchantment names have icons and colors for enchanted books and items and colored enchanting",
+   "downloads": 6111662,
+   "follows": 3122,
+   "categories": [
+    "16x",
+    "items",
+    "minecraft",
+    "simplistic",
+    "tweaks",
+    "utility",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/6vhHOIKw/0e65c5452472a00c5bb4c3b0d00d64d0e977e41a.gif"
+  },
+  {
+   "slug": "low-shield-pack",
+   "title": "Low Shield",
+   "author": "Oculie",
+   "desc": "Lower your shield for a visible view!",
+   "downloads": 6038167,
+   "follows": 2063,
+   "categories": [
+    "combat",
+    "minecraft",
+    "models",
+    "tweaks",
+    "utility",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/CZrLuVQo/4ae626dba10d5bcc73f9a7b0a50c22e572075b6b.png"
+  },
+  {
+   "slug": "cobblemon-emissive-ores",
+   "title": "Cobblemon Emissive Ores",
+   "author": "Jamesssssssssssssss",
+   "desc": "Makes Cobblemon ores emit light. Fabric and Forge.",
+   "downloads": 5982470,
+   "follows": 226,
+   "categories": [
+    "minecraft"
+   ],
+   "icon": "https://cdn.modrinth.com/data/SpgcWKWY/fb22843f55ae940db49279802d5b1ddfba3df62e_96.webp"
+  },
+  {
+   "slug": "puffradio",
+   "title": "Puff Radio",
+   "author": "SwordPack69",
+   "desc": "A Resource pack that changes the minecraft sounds to Pokemon in-game music from various Pokemon Games!",
+   "downloads": 5973529,
+   "follows": 50,
+   "categories": [
+    "audio",
+    "environment",
+    "minecraft",
+    "modded",
+    "simplistic"
+   ],
+   "icon": "https://cdn.modrinth.com/data/YLcccJCk/e2fc8c63f87e34eecf3d5da240581dcc793aec52_96.webp"
+  }
+ ],
+ "shader": [
+  {
+   "slug": "complementary-reimagined",
+   "title": "Complementary Shaders - Reimagined",
+   "author": "EminGT",
+   "desc": "Preserving the elements of Minecraft with exceptional quality, detail, and performance.",
+   "downloads": 74642794,
+   "follows": 11779,
+   "categories": [
+    "atmosphere",
+    "bloom",
+    "cartoon",
+    "colored-lighting",
+    "fantasy",
+    "foliage",
+    "high",
+    "iris",
+    "low",
+    "medium",
+    "optifine",
+    "pbr",
+    "potato",
+    "reflections",
+    "shadows",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/HVnmMxH1/79cb7c8123bbc54945305b2ebad6b8881efdf5f8_96.webp"
+  },
+  {
+   "slug": "complementary-unbound",
+   "title": "Complementary Shaders - Unbound",
+   "author": "EminGT",
+   "desc": "Transforming the visuals of Minecraft with exceptional quality, detail, and performance.",
+   "downloads": 48830822,
+   "follows": 6243,
+   "categories": [
+    "atmosphere",
+    "bloom",
+    "cartoon",
+    "colored-lighting",
+    "fantasy",
+    "foliage",
+    "high",
+    "iris",
+    "low",
+    "medium",
+    "optifine",
+    "pbr",
+    "potato",
+    "reflections",
+    "semi-realistic",
+    "shadows"
+   ],
+   "icon": "https://cdn.modrinth.com/data/R6NEzAwj/c85ce4049aac76360d2cd24fd9a7003de01ef312_96.webp"
+  },
+  {
+   "slug": "bsl-shaders",
+   "title": "BSL Shaders",
+   "author": "CaptTatsu",
+   "desc": "Shaderpack for Minecraft: Java Edition. It's bright, colorful, and distinct.",
+   "downloads": 32624130,
+   "follows": 6444,
+   "categories": [
+    "atmosphere",
+    "bloom",
+    "cartoon",
+    "colored-lighting",
+    "foliage",
+    "iris",
+    "low",
+    "optifine",
+    "pbr",
+    "reflections",
+    "shadows"
+   ],
+   "icon": "https://cdn.modrinth.com/data/Q1vvjJYV/2a611a3cb434fb52fb81fa5dace13c5d8b67e55d_96.webp"
+  },
+  {
+   "slug": "photon-shader",
+   "title": "Photon Shaders",
+   "author": "sixthsurge",
+   "desc": "A gameplay-focused shader pack with a semi-realistic style",
+   "downloads": 29931858,
+   "follows": 4531,
+   "categories": [
+    "atmosphere",
+    "bloom",
+    "colored-lighting",
+    "foliage",
+    "high",
+    "iris",
+    "low",
+    "medium",
+    "optifine",
+    "pbr",
+    "reflections",
+    "semi-realistic",
+    "shadows"
+   ],
+   "icon": "https://cdn.modrinth.com/data/lLqFfGNs/39cb5f12e7dcc68d6cb666f225fcb2b801dd70fb_96.webp"
+  },
+  {
+   "slug": "solas-shader",
+   "title": "Solas Shader",
+   "author": "Septonious",
+   "desc": "A modern fantasy stylized shaderpack with colored lighting and stunning visuals",
+   "downloads": 19277285,
+   "follows": 3633,
+   "categories": [
+    "atmosphere",
+    "bloom",
+    "cartoon",
+    "colored-lighting",
+    "fantasy",
+    "foliage",
+    "high",
+    "iris",
+    "low",
+    "medium",
+    "optifine",
+    "pbr",
+    "reflections",
+    "semi-realistic",
+    "shadows"
+   ],
+   "icon": "https://cdn.modrinth.com/data/EpQFjzrQ/e3efc6ba7a63f9e1cf473a794d0224a6daf243c7_96.webp"
+  },
+  {
+   "slug": "bliss-shader",
+   "title": "Bliss Shaders",
+   "author": "Xonk",
+   "desc": "A well performing fantasy styled shaderpack with emphasis on scene variation and customization.",
+   "downloads": 16177886,
+   "follows": 3058,
+   "categories": [
+    "atmosphere",
+    "bloom",
+    "colored-lighting",
+    "fantasy",
+    "foliage",
+    "high",
+    "iris",
+    "low",
+    "medium",
+    "optifine",
+    "pbr",
+    "reflections",
+    "screenshot",
+    "semi-realistic",
+    "shadows"
+   ],
+   "icon": "https://cdn.modrinth.com/data/ZvMtQlho/90145c971ea24387775108fc86c89bed9bd2c8f1_96.webp"
+  },
+  {
+   "slug": "makeup-ultra-fast-shaders",
+   "title": "MakeUp - Ultra Fast",
+   "author": "KDXavier",
+   "desc": "MakeUp aims to provide the best quality / performance ratio, building a shader that can be adapted to anyone's resources.",
+   "downloads": 14758198,
+   "follows": 2494,
+   "categories": [
+    "atmosphere",
+    "bloom",
+    "fantasy",
+    "foliage",
+    "iris",
+    "low",
+    "medium",
+    "optifine",
+    "potato",
+    "reflections",
+    "semi-realistic",
+    "shadows"
+   ],
+   "icon": "https://cdn.modrinth.com/data/izsIPI7a/a08432baa86b8ffd58c08f4b3a001ef976ff764d_96.webp"
+  },
+  {
+   "slug": "rethinking-voxels",
+   "title": "Rethinking Voxels",
+   "author": "gri573",
+   "desc": "[WIP] A gameplay shaderpack based on complementary reimagined that has coloured block light with sharp shadows",
+   "downloads": 13966516,
+   "follows": 4445,
+   "categories": [
+    "atmosphere",
+    "bloom",
+    "colored-lighting",
+    "fantasy",
+    "foliage",
+    "high",
+    "iris",
+    "medium",
+    "optifine",
+    "pbr",
+    "reflections",
+    "screenshot",
+    "shadows"
+   ],
+   "icon": "https://cdn.modrinth.com/data/kmwfVOoi/fc89eadad417dd376b14c3b31e1a2b87acaca034_96.webp"
+  },
+  {
+   "slug": "mellow",
+   "title": "Mellow",
+   "author": "TheCMK",
+   "desc": "Shaderpack with a painterly aesthetic made for people who want to actually play the game. It's easy on your eyes and on your computer!",
+   "downloads": 8490714,
+   "follows": 1474,
+   "categories": [
+    "atmosphere",
+    "bloom",
+    "fantasy",
+    "iris",
+    "optifine",
+    "potato"
+   ],
+   "icon": "https://cdn.modrinth.com/data/BUxf36AP/b2cc2e9b97e5e0c4c7fcd89b7e295f29a29b9c6d_96.webp"
+  },
+  {
+   "slug": "super-duper-vanilla",
+   "title": "Super Duper Vanilla",
+   "author": "Eldeston",
+   "desc": "A shader pack created to convey the style of the cancelled Super Duper Graphics Pack and other popular Minecraft titles.",
+   "downloads": 8481526,
+   "follows": 2692,
+   "categories": [
+    "bloom",
+    "foliage",
+    "iris",
+    "low",
+    "optifine",
+    "pbr",
+    "reflections",
+    "shadows",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/LMIZZNxZ/5d09a380b6da014dcbca683879cdfb4a94603cf8_96.webp"
+  },
+  {
+   "slug": "insanity-shader",
+   "title": "Insanity Shader",
+   "author": "ElocinDev",
+   "desc": "A stylized, horror themed Iris shaderpack with high customizability and performance.",
+   "downloads": 8231036,
+   "follows": 1296,
+   "categories": [
+    "atmosphere",
+    "bloom",
+    "fantasy",
+    "foliage",
+    "iris",
+    "low",
+    "optifine",
+    "pbr",
+    "shadows"
+   ],
+   "icon": "https://cdn.modrinth.com/data/EQWX2WiO/cc7a7e0bb758af1ed4208d297ab14c92e695c999_96.webp"
+  },
+  {
+   "slug": "astralex",
+   "title": "AstraLex Shaders",
+   "author": "LexBoosT",
+   "desc": "Shaderpack with very high customization. If you like effects, this shaderpack is made for you!",
+   "downloads": 5895560,
+   "follows": 1235,
+   "categories": [
+    "atmosphere",
+    "bloom",
+    "cartoon",
+    "colored-lighting",
+    "fantasy",
+    "foliage",
+    "iris",
+    "medium",
+    "optifine",
+    "pbr",
+    "reflections",
+    "shadows"
+   ],
+   "icon": "https://cdn.modrinth.com/data/RphJSnEs/3e25ea407447bf2ff8ffa8926cd2db295307cf68_96.webp"
+  },
+  {
+   "slug": "miniature-shader",
+   "title": "Miniature Shader",
+   "author": "ukrech",
+   "desc": "Extremely lightweight with shadows and reflections",
+   "downloads": 5336336,
+   "follows": 1940,
+   "categories": [
+    "atmosphere",
+    "iris",
+    "low",
+    "optifine",
+    "path-tracing",
+    "potato",
+    "reflections",
+    "shadows",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/UaS8ROxa/85f373314addaf840d9c8667c797da6e0f7e7034_96.webp"
+  },
+  {
+   "slug": "pastel-shaders",
+   "title": "Pastel Shaders",
+   "author": "ElocinDev",
+   "desc": "An aesthetic, performant pastel-colored shaderpack with multiple color presets.",
+   "downloads": 5257568,
+   "follows": 505,
+   "categories": [
+    "iris",
+    "optifine"
+   ],
+   "icon": "https://cdn.modrinth.com/data/BkTdFBUU/4db932c7cf82784b517f138b3c0f184522777d12.png"
+  },
+  {
+   "slug": "nostalgia-shader",
+   "title": "Nostalgia Shader",
+   "author": "RRe36",
+   "desc": "Capturing the essence of old shaderpacks to create a stylized and modern Minecraft-look.",
+   "downloads": 4652660,
+   "follows": 1172,
+   "categories": [
+    "atmosphere",
+    "bloom",
+    "colored-lighting",
+    "fantasy",
+    "foliage",
+    "iris",
+    "medium",
+    "optifine",
+    "reflections",
+    "shadows",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/xEItlMn3/49ba53348dd4902ad2a3ae49cc643550ead201bc.png"
+  },
+  {
+   "slug": "hysteria-shaders",
+   "title": "Hysteria Shaders",
+   "author": "ElocinDev",
+   "desc": "Atmospheric, highly customizable horror shaderpack, successor of Insanity Shader.",
+   "downloads": 3772610,
+   "follows": 656,
+   "categories": [
+    "atmosphere",
+    "bloom",
+    "colored-lighting",
+    "fantasy",
+    "foliage",
+    "iris",
+    "medium",
+    "optifine",
+    "pbr",
+    "potato",
+    "reflections",
+    "shadows"
+   ],
+   "icon": "https://cdn.modrinth.com/data/iHC8BZn4/51440f1ed2fc1472aa3e5edcdd32d547058d8649_96.webp"
+  },
+  {
+   "slug": "kappa-shader",
+   "title": "Kappa Shader",
+   "author": "RRe36",
+   "desc": "A high-quality realistic, yet also somewhat stylized shaderpack.",
+   "downloads": 3496358,
+   "follows": 1352,
+   "categories": [
+    "atmosphere",
+    "bloom",
+    "colored-lighting",
+    "foliage",
+    "high",
+    "iris",
+    "optifine",
+    "pbr",
+    "realistic",
+    "reflections",
+    "semi-realistic",
+    "shadows"
+   ],
+   "icon": "https://cdn.modrinth.com/data/Y8161YLz/d3f1efa4f96391ccb139b34264a58c51988384aa_96.webp"
+  },
+  {
+   "slug": "potato-shaders",
+   "title": "Potato Shaders",
+   "author": "RRe36",
+   "desc": "A very lightweight shaderpack that is still fancy in its own way.",
+   "downloads": 3465452,
+   "follows": 584,
+   "categories": [
+    "bloom",
+    "fantasy",
+    "foliage",
+    "iris",
+    "optifine",
+    "potato",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/WX4iF5Cj/9debf0377e80ac9bb34bdefab6cf77272c1a6830_96.webp"
+  },
+  {
+   "slug": "vanillaa",
+   "title": "VanillAA",
+   "author": "vriska",
+   "desc": "Vanilla rendering, but with TAA",
+   "downloads": 3461664,
+   "follows": 268,
+   "categories": [
+    "iris",
+    "optifine",
+    "potato",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/W3QK7DQz/678a321328dceea1bbc3e91b0ecdbd6bb5cd275f.png"
+  },
+  {
+   "slug": "spooklementary",
+   "title": "Spooklementary",
+   "author": "SpacEagle17",
+   "desc": "A Spooky, very moody and atmospheric Complementary Shaders Edit",
+   "downloads": 3423191,
+   "follows": 892,
+   "categories": [
+    "atmosphere",
+    "bloom",
+    "fantasy",
+    "foliage",
+    "high",
+    "iris",
+    "low",
+    "medium",
+    "optifine",
+    "pbr",
+    "reflections",
+    "shadows"
+   ],
+   "icon": "https://cdn.modrinth.com/data/6uJCfiCH/d99992fa45df7ab13ec3b20e357fe1930c10f381_96.webp"
+  },
+  {
+   "slug": "i-like-vanilla",
+   "title": "I Like Vanilla",
+   "author": "What42",
+   "desc": "A shader that improves minecraft's style instead of replacing it",
+   "downloads": 3118592,
+   "follows": 590,
+   "categories": [
+    "atmosphere",
+    "fantasy",
+    "iris",
+    "low",
+    "medium",
+    "optifine",
+    "reflections",
+    "semi-realistic",
+    "shadows",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/DoODk4HD/5b4af5f29752b405d5e2244d3757551ef323cdbd_96.webp"
+  },
+  {
+   "slug": "vanilla-plus-shader",
+   "title": "Vanilla Plus Shader",
+   "author": "RRe36",
+   "desc": "A shaderpack that gives Minecraft a modern visual overhaul while staying faithful to its original look.",
+   "downloads": 2894311,
+   "follows": 508,
+   "categories": [
+    "bloom",
+    "foliage",
+    "iris",
+    "low",
+    "optifine",
+    "reflections",
+    "shadows",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/EPsIYDj1/ebc9166345b79c602c18df0dc9f7c4c68d28e998_96.webp"
+  },
+  {
+   "slug": "visual-vibrance",
+   "title": "Visual Vibrance",
+   "author": "jbritain",
+   "desc": "An attempt at recreating the new 'Vibrant Visuals' for Iris.",
+   "downloads": 2721989,
+   "follows": 642,
+   "categories": [
+    "bloom",
+    "iris",
+    "low",
+    "reflections",
+    "shadows",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/l6Uqs2fS/db90a1867834eef23eeb026ce9d62a7dd1f07b67_96.webp"
+  },
+  {
+   "slug": "noble",
+   "title": "Noble Shaders",
+   "author": "BelmuTM",
+   "desc": "Using clever lighting techniques and powerful customization to create clean, immersive, and enjoyable visuals.",
+   "downloads": 2527977,
+   "follows": 787,
+   "categories": [
+    "atmosphere",
+    "bloom",
+    "fantasy",
+    "foliage",
+    "high",
+    "iris",
+    "low",
+    "medium",
+    "optifine",
+    "path-tracing",
+    "pbr",
+    "potato",
+    "realistic",
+    "reflections",
+    "screenshot",
+    "shadows"
+   ],
+   "icon": "https://cdn.modrinth.com/data/sclYVqbt/e8d8244abbad99de033b013a046d9fa4f7a084fc_96.webp"
+  },
+  {
+   "slug": "bsl-shaders-classic",
+   "title": "BSL Shaders - Classic",
+   "author": "CaptTatsu",
+   "desc": "[DISCONTINUED] Shaderpack for Minecraft: Java Edition. It's oriented towards vanilla aesthetics.",
+   "downloads": 2493361,
+   "follows": 371,
+   "categories": [
+    "atmosphere",
+    "bloom",
+    "colored-lighting",
+    "foliage",
+    "iris",
+    "low",
+    "optifine",
+    "pbr",
+    "reflections",
+    "shadows",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/pgzM6RBY/60beeed33988587ce369a182b890560152afda67_96.webp"
+  },
+  {
+   "slug": "shrimple",
+   "title": "Shrimple",
+   "author": "Null",
+   "desc": "A simple Minecraft Java shader that attempts to maintain the vanilla aesthetic while adding optional shadows, colored lighting, and ray-tracing.",
+   "downloads": 2256707,
+   "follows": 1100,
+   "categories": [
+    "atmosphere",
+    "bloom",
+    "colored-lighting",
+    "foliage",
+    "high",
+    "iris",
+    "low",
+    "medium",
+    "optifine",
+    "path-tracing",
+    "pbr",
+    "reflections",
+    "shadows",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/BS9T99lD/477098fb4f9e5404c6437253892729f4be550c00.png"
+  },
+  {
+   "slug": "bloop-shaders",
+   "title": "Bloop Shaders",
+   "author": "espen96",
+   "desc": "A shader aimed at maximum speed while maintaining good visuals.\n\nScalable from low to high end computers.",
+   "downloads": 2003037,
+   "follows": 508,
+   "categories": [
+    "atmosphere",
+    "bloom",
+    "colored-lighting",
+    "fantasy",
+    "foliage",
+    "high",
+    "iris",
+    "low",
+    "medium",
+    "optifine",
+    "pbr",
+    "potato",
+    "reflections",
+    "semi-realistic",
+    "shadows",
+    "vanilla-like"
+   ],
+   "icon": "https://cdn.modrinth.com/data/Q6RQF9Oa/8280ff5dd20a1076fc1f7bc6cf68bb6c6d52c3be_96.webp"
+  },
+  {
+   "slug": "fastpbr",
+   "title": "FastPBR",
+   "author": "RRe36",
+   "desc": "A fast and high-quality shaderpack with realistic visuals and PBR atmospherics.",
+   "downloads": 1986296,
+   "follows": 650,
+   "categories": [
+    "atmosphere",
+    "bloom",
+    "foliage",
+    "iris",
+    "low",
+    "realistic",
+    "semi-realistic",
+    "shadows"
+   ],
+   "icon": "https://cdn.modrinth.com/data/ygChbn8J/8e28ff6a53806798587d96cfa6bed52d021a38ff_96.webp"
+  }
+ ]
+}
