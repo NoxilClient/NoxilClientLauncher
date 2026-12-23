@@ -56,28 +56,28 @@ fn theme_pick(standard: Color32, winter: Color32) -> Color32 {
 }
 
 fn theme_bg() -> Color32 {
-    Color32::from_rgb(34, 92, 160)
+    Color32::from_rgb(26, 9, 14)
 }
 fn theme_sidebar() -> Color32 {
-    Color32::from_rgb(15, 44, 82)
+    Color32::from_rgb(34, 12, 19)
 }
 fn theme_card() -> Color32 {
-    Color32::from_rgb(30, 84, 146)
+    Color32::from_rgb(52, 20, 30)
 }
 fn theme_card_hover() -> Color32 {
-    lerp_color(Color32::from_rgb(44, 104, 170), theme_violet(), 0.10)
+    lerp_color(Color32::from_rgb(74, 30, 44), theme_violet(), 0.18)
 }
 fn theme_line() -> Color32 {
-    Color32::from_rgb(72, 130, 194)
+    Color32::from_rgb(92, 44, 58)
 }
 fn theme_text() -> Color32 {
-    Color32::from_rgb(244, 249, 255)
+    Color32::from_rgb(255, 242, 245)
 }
 fn theme_muted() -> Color32 {
-    Color32::from_rgb(198, 222, 248)
+    Color32::from_rgb(224, 184, 194)
 }
 fn theme_dim() -> Color32 {
-    Color32::from_rgb(152, 186, 226)
+    Color32::from_rgb(176, 132, 144)
 }
 /// Selectable accent themes. 0 = Blue (default), 1 = Sunrise, 2 = Emerald,
 /// 3 = Ocean, 4 = Crimson, 5 = Mono.
@@ -91,7 +91,7 @@ pub fn accent_theme_index() -> u8 {
     ACCENT_THEME.load(Ordering::Relaxed)
 }
 
-pub const ACCENT_THEME_NAMES: [&str; 6] = ["Gold", "Sunrise", "Emerald", "Mono", "Crimson", "Violet"];
+pub const ACCENT_THEME_NAMES: [&str; 6] = ["Pink", "Sunrise", "Emerald", "Mono", "Crimson", "Violet"];
 
 fn accent_pair(index: u8) -> (Color32, Color32) {
     match index {
@@ -100,7 +100,7 @@ fn accent_pair(index: u8) -> (Color32, Color32) {
         3 => (Color32::from_rgb(112, 116, 128), Color32::from_rgb(158, 162, 174)),
         4 => (Color32::from_rgb(239, 68, 68), Color32::from_rgb(248, 113, 113)),
         5 => (Color32::from_rgb(139, 92, 246), Color32::from_rgb(168, 85, 247)),
-        _ => (Color32::from_rgb(245, 184, 0), Color32::from_rgb(255, 216, 64)),
+        _ => (Color32::from_rgb(255, 92, 138), Color32::from_rgb(255, 156, 182)),
     }
 }
 
@@ -2772,6 +2772,22 @@ fn now_unix() -> u64 {
         .unwrap_or(0)
 }
 
+/// Local wall-clock hour (0..23). On Unix `date +%H` honours the user's
+/// timezone without pulling in a calendar crate; elsewhere UTC is used.
+fn local_hour() -> u32 {
+    #[cfg(unix)]
+    {
+        if let Ok(out) = std::process::Command::new("date").arg("+%H").output() {
+            if let Ok(text) = String::from_utf8(out.stdout) {
+                if let Ok(h) = text.trim().parse::<u32>() {
+                    return h % 24;
+                }
+            }
+        }
+    }
+    (now_unix() / 3600 % 24) as u32
+}
+
 fn ctx_enter(ctx: &egui::Context) -> bool {
     ctx.input(|i| i.key_pressed(egui::Key::Enter))
 }
@@ -3528,6 +3544,16 @@ struct App {
     greeting_timer: f32,
     greet_hold: f32,
     greetings: Vec<&'static str>,
+    /// Local hour of day (0..23) used for the "Good evening" Home greeting.
+    greeting_hour: u32,
+    /// The Home announcement pill is dismissed for this run.
+    home_banner_closed: bool,
+    /// Lazily decoded Home / Store artwork, uploaded once per run.
+    home_hero: Option<egui::TextureHandle>,
+    home_alex: Option<egui::TextureHandle>,
+    home_steve: Option<egui::TextureHandle>,
+    discord_glyph: Option<egui::TextureHandle>,
+    store_cape: Option<egui::TextureHandle>,
     campfire_anim: f32,
     fire_frames: Vec<egui::TextureHandle>,
     bg: Option<egui::TextureHandle>,
@@ -4006,7 +4032,8 @@ impl App {
         } else {
             load_background(&cc.egui_ctx, &config.background)
         };
-        let start_page = match std::env::var("NOXIL_PAGE").unwrap_or_default().as_str() {
+        let looks_env = std::env::var("NOXIL_LOOKS_TAB").unwrap_or_default();
+        let mut start_page = match std::env::var("NOXIL_PAGE").unwrap_or_default().as_str() {
             "versions" | "instances" => Page::Instances,
             "settings" => Page::Settings,
             "friends" | "chat" => Page::Friends,
@@ -4016,11 +4043,15 @@ impl App {
             "server" => Page::Server,
             "guard" => Page::Guard,
             "crashfix" => Page::CrashFixes,
-            "looks" => Page::Looks,
+            "looks" | "store" => Page::Looks,
+            "market" | "marketplace" => Page::Market,
             "news" => Page::News,
             "stats" => Page::Stats,
             _ => Page::Home,
         };
+        if looks_env == "community" || looks_env == "market" || looks_env == "marketplace" {
+            start_page = Page::Market;
+        }
         let mut app = Self {
             glow: Some(glow),
             log_tex: Some(log_tex),
@@ -4075,6 +4106,13 @@ impl App {
                 "Noxil Client awaits!",
                 "Have fun!",
             ],
+            greeting_hour: local_hour(),
+            home_banner_closed: false,
+            home_hero: None,
+            home_alex: None,
+            home_steve: None,
+            discord_glyph: None,
+            store_cape: None,
             campfire_anim: 0.0,
             fire_frames,
             login_open: false,
@@ -4116,7 +4154,13 @@ impl App {
             config_open: false,
             instance_picker: false,
             skin_editor_open: false,
-            looks_tab: if std::env::var("NOXIL_LOOKS_TAB").map(|v| v == "community").unwrap_or(false) { 5 } else if std::env::var("NOXIL_LOOKS_TAB").map(|v| v == "cloaks").unwrap_or(false) { 1 } else { 0 },
+            looks_tab: match looks_env.as_str() {
+                "capes" | "cloaks" => 1,
+                "wings" => 2,
+                "pets" => 3,
+                "skins" | "skin" => 4,
+                _ => 0,
+            },
             edition: if std::env::var("NOXIL_EDITION").map(|v| v == "bedrock").unwrap_or(false) { 1 } else { 0 },
             more_menu_open: false,
             skin_editor: skinedit::SkinEditor::default(),
@@ -10528,6 +10572,71 @@ impl App {
             FontId::proportional(9.5),
             alpha(theme_dim(), 210),
         );
+    }
+
+    /// Decodes and uploads the bundled Home / Store artwork once per run.
+    fn ensure_home_art(&mut self, ctx: &egui::Context) {
+        if self.home_hero.is_none() {
+            self.home_hero = load_icon_texture(
+                ctx,
+                "home-dungeon",
+                include_bytes!("../assets/home_dungeon.png"),
+            );
+        }
+        if self.home_alex.is_none() {
+            if let Ok(image) = image::load_from_memory(include_bytes!("../assets/home_alex.png")) {
+                let image = image.to_rgba8();
+                let (w, h) = image.dimensions();
+                self.home_alex = Some(ctx.load_texture(
+                    "home-alex",
+                    egui::ColorImage::from_rgba_unmultiplied(
+                        [w as usize, h as usize],
+                        image.as_raw(),
+                    ),
+                    egui::TextureOptions::NEAREST,
+                ));
+            }
+        }
+        if self.home_steve.is_none() {
+            if let Ok(image) = image::load_from_memory(include_bytes!("../assets/home_steve.png")) {
+                let image = image.to_rgba8();
+                let (w, h) = image.dimensions();
+                self.home_steve = Some(ctx.load_texture(
+                    "home-steve",
+                    egui::ColorImage::from_rgba_unmultiplied(
+                        [w as usize, h as usize],
+                        image.as_raw(),
+                    ),
+                    egui::TextureOptions::NEAREST,
+                ));
+            }
+        }
+        if self.discord_glyph.is_none() {
+            self.discord_glyph = load_icon_texture(
+                ctx,
+                "home-discord",
+                include_bytes!("../assets/ui/discord_mono.png"),
+            );
+        }
+        if self.store_cape.is_none() {
+            if let Ok(image) =
+                image::load_from_memory(include_bytes!("../assets/capes/hd_royale.png"))
+            {
+                let rgba = image.to_rgba8();
+                let (w, h) = rgba.dimensions();
+                // The HD showcase is a vertical filmstrip: take the first frame.
+                let frame_h = if w == 80 && h >= 128 { 128 } else { h };
+                let frame = image::imageops::crop_imm(&rgba, 0, 0, w, frame_h).to_image();
+                self.store_cape = Some(ctx.load_texture(
+                    "store-royal-cape",
+                    egui::ColorImage::from_rgba_unmultiplied(
+                        [w as usize, frame_h as usize],
+                        frame.as_raw(),
+                    ),
+                    egui::TextureOptions::LINEAR,
+                ));
+            }
+        }
     }
 
     fn body(&mut self, ui: &mut egui::Ui) {
@@ -25498,6 +25607,31 @@ fn install_fonts(ctx: &egui::Context) {
         egui::FontFamily::Name("display".into()),
         vec!["display".to_owned(), "arial-bold".to_owned()],
     );
+    // Inter: the clean geometric sans used by the Home hero, Store and the
+    // modern dark shell. Separate families per weight keep headings crisp.
+    for (key, file) in [
+        ("inter-regular", &include_bytes!("../assets/Inter-Regular.otf")[..]),
+        ("inter-medium", &include_bytes!("../assets/Inter-Medium.otf")[..]),
+        ("inter-semi", &include_bytes!("../assets/Inter-SemiBold.otf")[..]),
+        ("inter-bold", &include_bytes!("../assets/Inter-Bold.otf")[..]),
+        ("inter-display", &include_bytes!("../assets/InterDisplay-ExtraBold.otf")[..]),
+    ] {
+        fonts
+            .font_data
+            .insert(key.to_owned(), egui::FontData::from_static(file).into());
+    }
+    for (family, key) in [
+        ("inter", "inter-regular"),
+        ("inter-medium", "inter-medium"),
+        ("inter-semi", "inter-semi"),
+        ("inter-bold", "inter-bold"),
+        ("inter-display", "inter-display"),
+    ] {
+        fonts.families.insert(
+            egui::FontFamily::Name(family.into()),
+            vec![key.to_owned(), "inter-regular".to_owned(), "poppins-regular".to_owned()],
+        );
+    }
     fonts.font_data.insert(
         "monocraft".to_owned(),
         egui::FontData::from_static(include_bytes!("../assets/Monocraft.ttf")).into(),
@@ -25529,14 +25663,14 @@ fn style(ctx: &egui::Context) {
     let mut visuals = egui::Visuals::dark();
     visuals.panel_fill = theme_bg();
     visuals.window_fill = theme_card();
-    visuals.extreme_bg_color = Color32::from_rgba_unmultiplied(16, 48, 90, 235);
+    visuals.extreme_bg_color = Color32::from_rgba_unmultiplied(13, 11, 20, 235);
     visuals.faint_bg_color = theme_card();
     visuals.override_text_color = Some(theme_text());
     visuals.selection.bg_fill = alpha(theme_accent(), 96);
     visuals.selection.stroke = Stroke::new(1.0, theme_violet_light());
     let widget_round = Rounding::same(12.0);
-    let glass = Color32::from_rgba_unmultiplied(28, 78, 138, 240);
-    let glass_hover = lerp_color(Color32::from_rgb(42, 98, 162), theme_violet(), 0.18);
+    let glass = Color32::from_rgba_unmultiplied(23, 20, 32, 240);
+    let glass_hover = lerp_color(Color32::from_rgb(36, 31, 49), theme_violet(), 0.16);
     visuals.widgets.noninteractive.bg_fill = glass;
     visuals.widgets.noninteractive.bg_stroke =
         Stroke::new(1.0, alpha(theme_violet_light(), 38));

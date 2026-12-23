@@ -894,6 +894,7 @@ pub struct MarketApp {
     pub slot_cape: Option<u64>,
     pub slot_wings: Option<u64>,
     pub slot_pet: Option<u64>,
+    pub slot_hat: Option<u64>,
     pub slots_loaded: bool,
     pub slots_had_file: bool,
 }
@@ -920,6 +921,7 @@ impl MarketApp {
             slot_cape: None,
             slot_wings: None,
             slot_pet: None,
+            slot_hat: None,
             slots_loaded: false,
             slots_had_file: false,
         }
@@ -1059,6 +1061,8 @@ impl App {
                                     self.market.slot_wings = Some(id);
                                 } else if tail.contains("NOXILKIND=PET") {
                                     self.market.slot_pet = Some(id);
+                                } else if tail.contains("NOXILKIND=HAT") {
+                                    self.market.slot_hat = Some(id);
                                 } else {
                                     self.market.slot_cape = Some(id);
                                 }
@@ -1099,6 +1103,8 @@ impl App {
             1
         } else if n.contains("pet") {
             2
+        } else if n.contains("hat") {
+            3
         } else {
             0
         }
@@ -1116,6 +1122,7 @@ impl App {
                 self.market.slot_cape = v.get("cape").and_then(|x| x.as_u64());
                 self.market.slot_wings = v.get("wings").and_then(|x| x.as_u64());
                 self.market.slot_pet = v.get("pet").and_then(|x| x.as_u64());
+                self.market.slot_hat = v.get("hat").and_then(|x| x.as_u64());
             }
         }
     }
@@ -1127,6 +1134,7 @@ impl App {
             "cape": self.market.slot_cape,
             "wings": self.market.slot_wings,
             "pet": self.market.slot_pet,
+            "hat": self.market.slot_hat,
         });
         let _ = std::fs::write(dir.join("noxil-slots.json"), v.to_string());
     }
@@ -1137,6 +1145,7 @@ impl App {
         match Self::slot_kind_of(&cape.name) {
             1 => self.market.slot_wings == Some(cape.id),
             2 => self.market.slot_pet == Some(cape.id),
+            3 => self.market.slot_hat == Some(cape.id),
             _ => self.market.slot_cape == Some(cape.id),
         }
     }
@@ -1156,6 +1165,10 @@ impl App {
                 let _ = std::fs::write(dir.join("noxil-pet.png"), bytes);
                 self.market.slot_pet = Some(cape.id);
             }
+            3 => {
+                let _ = std::fs::write(dir.join("noxil-hat.png"), bytes);
+                self.market.slot_hat = Some(cape.id);
+            }
             _ => {
                 let _ = std::fs::write(dir.join("noxil-cape.png"), bytes);
                 self.market.slot_cape = Some(cape.id);
@@ -1174,6 +1187,10 @@ impl App {
         if self.market.slot_pet == Some(id) {
             let _ = std::fs::remove_file(dir.join("noxil-pet.png"));
             self.market.slot_pet = None;
+        }
+        if self.market.slot_hat == Some(id) {
+            let _ = std::fs::remove_file(dir.join("noxil-hat.png"));
+            self.market.slot_hat = None;
         }
         if self.market.slot_cape == Some(id) {
             let _ = std::fs::remove_file(dir.join("noxil-cape.png"));
@@ -1214,6 +1231,8 @@ impl App {
                 "noxil-wings.png"
             } else if tail.contains("NOXILKIND=PET") {
                 "noxil-pet.png"
+            } else if tail.contains("NOXILKIND=HAT") {
+                "noxil-hat.png"
             } else {
                 "noxil-cape.png"
             };
