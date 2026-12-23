@@ -9,8 +9,8 @@
 use super::*;
 
 const RAIL_W: f32 = 74.0;
-const BG_TOP: (f32, f32, f32) = (23.0, 14.0, 30.0);
-const BG_BOT: (f32, f32, f32) = (10.0, 7.0, 15.0);
+const BG_TOP: (f32, f32, f32) = (14.0, 14.0, 18.0);
+const BG_BOT: (f32, f32, f32) = (6.0, 6.0, 8.0);
 const CARD_TOP: (u8, u8, u8) = (34, 22, 46);
 const CARD_BOT: (u8, u8, u8) = (22, 14, 32);
 fn card_edge() -> Color32 { Color32::from_rgba_unmultiplied(255, 214, 228, 30) }
@@ -78,43 +78,43 @@ impl App {
                 l + w * (0.26 + 0.06 * (t * 0.21).sin()),
                 tp + h * (0.24 + 0.05 * (t * 0.17).cos()),
                 w * 0.50,
-                (255.0, 70.0, 124.0),
-                0.40,
+                (120.0, 90.0, 220.0),
+                0.16,
             ),
             (
                 br - w * (0.18 + 0.05 * (t * 0.19 + 1.0).sin()),
                 tp + h * (0.40 + 0.06 * (t * 0.23).cos()),
                 w * 0.46,
-                (126.0, 72.0, 255.0),
-                0.34,
+                (255.0, 190.0, 90.0),
+                0.12,
             ),
             (
                 l + w * (0.50 + 0.07 * (t * 0.16 + 2.0).cos()),
                 bt - h * 0.06,
                 w * 0.44,
-                (255.0, 110.0, 150.0),
-                0.20,
+                (255.0, 96.0, 150.0),
+                0.10,
             ),
             (
                 l + w * 0.62,
                 tp + h * 0.20,
                 w * 0.30,
                 (96.0, 190.0, 255.0),
-                0.10,
+                0.08,
             ),
             (
                 cx,
                 bt + h * 0.04,
                 w * 0.52,
-                (4.0, 2.0, 8.0),
-                0.55,
+                (2.0, 2.0, 4.0),
+                0.60,
             ),
             (
                 cx,
                 tp - h * 0.06,
                 w * 0.55,
-                (12.0, 8.0, 18.0),
-                0.45,
+                (6.0, 6.0, 10.0),
+                0.50,
             ),
         ];
 
@@ -195,145 +195,151 @@ impl App {
 
     // -------------------------------------------------------------- frame -----
 
-    /// Draws backdrop, floating left rail and top bar. Returns the main content rect.
+    /// Draws backdrop, title bar and the slim icon rail. Returns the main content rect.
     fn clean_frame(&mut self, ui: &mut egui::Ui, rect: Rect) -> Rect {
         let ctx = ui.ctx().clone();
         self.clean_backdrop(ui, rect);
         let painter = ui.painter().with_clip_rect(rect);
 
-        // ---- floating icon rail ----
-        let rail = Rect::from_min_size(
-            egui::pos2(rect.left() + 14.0, rect.top() + 14.0),
-            Vec2::new(RAIL_W, rect.height() - 28.0),
+        // ---- title bar: logo + name on the left ----
+        let top_h = 44.0f32;
+        let logo = Rect::from_min_size(egui::pos2(rect.left() + 18.0, rect.top() + 11.0), Vec2::splat(24.0));
+        rounded_gradient(&painter, logo, 7.0, Color32::from_rgb(255, 130, 170), ROSE_B, false);
+        painter.text(logo.center() + Vec2::new(0.0, 0.5), Align2::CENTER_CENTER, "N", inter_bold(13.0), Color32::WHITE);
+        painter.text(egui::pos2(logo.right() + 9.0, logo.center().y), Align2::LEFT_CENTER, "NOXIL Launcher", inter_bold(12.2), TXT_HI_C);
+
+        // ---- slim icon rail, dark rounded strip like the reference ----
+        let rail = Rect::from_min_max(
+            egui::pos2(rect.left() + 16.0, rect.top() + top_h + 4.0),
+            egui::pos2(rect.left() + 16.0 + 54.0, rect.bottom() - 18.0),
         );
-        radial_glow(&painter, rail.center(), rail.width() * 1.3, Color32::from_rgb(4, 2, 8), 90);
         rounded_gradient(
             &painter,
             rail,
-            22.0,
-            Color32::from_rgba_unmultiplied(42, 28, 58, 232),
-            Color32::from_rgba_unmultiplied(24, 16, 36, 232),
+            20.0,
+            Color32::from_rgba_unmultiplied(34, 34, 42, 232),
+            Color32::from_rgba_unmultiplied(20, 20, 26, 232),
             false,
         );
-        painter.rect_stroke(
-            rail,
-            Rounding::same(22.0),
-            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 220, 232, 34)),
-        );
+        painter.rect_stroke(rail, Rounding::same(20.0), Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 22)));
 
-        // logo mark: gradient tile with an "N"
-        let logo = Rect::from_center_size(egui::pos2(rail.center().x, rail.top() + 34.0), Vec2::splat(40.0));
-        radial_glow(&painter, logo.center(), 34.0, ROSE_A, 42);
-        rounded_gradient3(&painter, logo, 13.0, Color32::from_rgb(255, 176, 200), ROSE_A, ROSE_B);
-        rounded_gradient(
-            &painter,
-            Rect::from_min_size(logo.min + Vec2::new(3.0, 2.0), Vec2::new(logo.width() - 6.0, logo.height() * 0.44)),
-            9.0,
-            Color32::from_rgba_unmultiplied(255, 255, 255, 70),
-            Color32::from_rgba_unmultiplied(255, 255, 255, 0),
-            false,
-        );
-        let nf = inter_bold(20.0);
-        let nw = cx_text_width(&painter, "N", &nf);
-        painter.text(
-            logo.center() + Vec2::new(0.0, 1.0),
-            Align2::CENTER_CENTER,
-            "N",
-            nf,
-            Color32::WHITE,
-        );
-        let _ = nw;
-
-        // nav items: Home / Locker / Marketplace / Settings
-        let navs: [(Page, usize, &str); 4] = [
-            (Page::Home, 0, "Home"),
-            (Page::Looks, 1, "Locker"),
-            (Page::Market, 3, "Marketplace"),
-            (Page::Settings, 2, "Settings"),
+        // nav: Home, Instances, Locker, Marketplace ; Settings + avatar go at the bottom
+        enum NavAct { Page(Page), Picker }
+        let navs: [(NavAct, usize, &str); 4] = [
+            (NavAct::Page(Page::Home), 0, "Home"),
+            (NavAct::Picker, 9, "Instances"),
+            (NavAct::Page(Page::Looks), 1, "Locker"),
+            (NavAct::Page(Page::Market), 3, "Marketplace"),
         ];
         let mut go_to: Option<Page> = None;
-        for (i, (page, icon, label)) in navs.iter().enumerate() {
-            let active = self.page == *page
-                || (*page == Page::Looks && self.page == Page::Market && false);
-            let c = egui::pos2(rail.center().x, rail.top() + 96.0 + i as f32 * 54.0);
-            let br = Rect::from_center_size(c, Vec2::splat(42.0));
+        let mut open_picker = false;
+        for (i, (act, icon, label)) in navs.iter().enumerate() {
+            let active = match act {
+                NavAct::Page(p) => self.page == *p,
+                NavAct::Picker => self.instance_picker,
+            };
+            let c = egui::pos2(rail.center().x, rail.top() + 34.0 + i as f32 * 48.0);
+            let br = Rect::from_center_size(c, Vec2::splat(38.0));
             let hit = ui
                 .interact(br, egui::Id::new(("clean-nav", i)), Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
                 .on_hover_text(*label);
             let hov = ctx.animate_bool_with_time(egui::Id::new(("clean-nav-h", i)), hit.hovered(), 0.14);
             if active {
-                radial_glow(&painter, c, 34.0, ROSE_A, 52);
-                rounded_gradient(&painter, br, 13.0, ROSE_A, ROSE_B, false);
-                rounded_gradient(
-                    &painter,
-                    Rect::from_min_size(br.min + Vec2::new(3.0, 2.0), Vec2::new(br.width() - 6.0, br.height() * 0.44)),
-                    9.0,
-                    Color32::from_rgba_unmultiplied(255, 255, 255, 60),
-                    Color32::from_rgba_unmultiplied(255, 255, 255, 0),
-                    false,
-                );
+                radial_glow(&painter, c, 28.0, ROSE_A, 42);
+                rounded_gradient(&painter, br, 12.0, ROSE_A, ROSE_B, false);
             } else if hov > 0.01 {
-                painter.rect_filled(
-                    br,
-                    Rounding::same(13.0),
-                    Color32::from_rgba_unmultiplied(255, 214, 230, (28.0 * hov) as u8),
-                );
+                painter.rect_filled(br, Rounding::same(12.0), Color32::from_rgba_unmultiplied(255, 255, 255, (16.0 * hov) as u8));
             }
-            let col = if active {
-                Color32::WHITE
+            let col = if active { Color32::WHITE } else { cx_mix(Color32::from_rgb(196, 196, 210), Color32::WHITE, hov) };
+            if *icon == 9 {
+                // cube icon for instances
+                let st = Stroke::new(1.7, col);
+                let s6 = 6.0;
+                let top = c + Vec2::new(0.0, -s6 * 0.95);
+                let lft = c + Vec2::new(-s6 * 0.9, -s6 * 0.35);
+                let rgt = c + Vec2::new(s6 * 0.9, -s6 * 0.35);
+                let mid = c + Vec2::new(0.0, s6 * 0.2);
+                let bl = c + Vec2::new(-s6 * 0.9, s6 * 0.55);
+                let brp = c + Vec2::new(s6 * 0.9, s6 * 0.55);
+                let bot = c + Vec2::new(0.0, s6 * 1.05);
+                painter.line_segment([top, lft], st);
+                painter.line_segment([top, rgt], st);
+                painter.line_segment([lft, mid], st);
+                painter.line_segment([rgt, mid], st);
+                painter.line_segment([mid, bot], st);
+                painter.line_segment([lft, bl], st);
+                painter.line_segment([rgt, brp], st);
+                painter.line_segment([bl, bot], st);
+                painter.line_segment([brp, bot], st);
+            } else if *icon == 3 {
+                let st = Stroke::new(1.7, col);
+                let s6 = 6.0;
+                painter.line_segment([c + Vec2::new(-s6, s6 * 0.9), c + Vec2::new(-s6, -s6 * 0.2)], st);
+                painter.line_segment([c + Vec2::new(-s6, -s6 * 0.2), c + Vec2::new(-s6 * 0.2, -s6)], st);
+                painter.line_segment([c + Vec2::new(-s6 * 0.2, -s6), c + Vec2::new(s6, -s6 * 0.2)], st);
+                painter.line_segment([c + Vec2::new(s6, -s6 * 0.2), c + Vec2::new(s6 * 0.2, s6)], st);
+                painter.line_segment([c + Vec2::new(s6 * 0.2, s6), c + Vec2::new(-s6, s6 * 0.9)], st);
+                painter.circle_filled(c + Vec2::new(-s6 * 0.35, -s6 * 0.35), 1.2, col);
             } else {
-                cx_mix(Color32::from_rgb(206, 194, 218), Color32::WHITE, hov)
-            };
-            if *icon == 3 {
-                // marketplace: tag / bag icon
-                let st = Stroke::new(1.9, col);
-                let s = 6.0;
-                painter.line_segment([c + Vec2::new(-s, s * 0.9), c + Vec2::new(-s, -s * 0.2)], st);
-                painter.line_segment([c + Vec2::new(-s, -s * 0.2), c + Vec2::new(-s * 0.2, -s)], st);
-                painter.line_segment([c + Vec2::new(-s * 0.2, -s), c + Vec2::new(s, -s * 0.2)], st);
-                painter.line_segment([c + Vec2::new(s, -s * 0.2), c + Vec2::new(s * 0.2, s)], st);
-                painter.line_segment([c + Vec2::new(s * 0.2, s), c + Vec2::new(-s, s * 0.9)], st);
-                painter.circle_filled(c + Vec2::new(-s * 0.35, -s * 0.35), 1.2, col);
-            } else {
-                cookie_nav_icon(&painter, *icon, c, col, 6.6);
+                cookie_nav_icon(&painter, *icon, c, col, 6.4);
             }
-            if hit.clicked() && !active {
-                go_to = Some(*page);
+            if hit.clicked() {
+                match act {
+                    NavAct::Page(p) => {
+                        if self.page != *p {
+                            go_to = Some(*p);
+                        }
+                    }
+                    NavAct::Picker => open_picker = true,
+                }
             }
         }
+        // settings near the bottom
+        {
+            let c = egui::pos2(rail.center().x, rail.bottom() - 92.0);
+            let br = Rect::from_center_size(c, Vec2::splat(38.0));
+            let active = self.page == Page::Settings;
+            let hit = ui
+                .interact(br, egui::Id::new("clean-nav-settings"), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text("Settings");
+            let hov = ctx.animate_bool_with_time(egui::Id::new("clean-nav-settings-h"), hit.hovered(), 0.14);
+            if active {
+                radial_glow(&painter, c, 28.0, ROSE_A, 42);
+                rounded_gradient(&painter, br, 12.0, ROSE_A, ROSE_B, false);
+            } else if hov > 0.01 {
+                painter.rect_filled(br, Rounding::same(12.0), Color32::from_rgba_unmultiplied(255, 255, 255, (16.0 * hov) as u8));
+            }
+            let col = if active { Color32::WHITE } else { cx_mix(Color32::from_rgb(196, 196, 210), Color32::WHITE, hov) };
+            cookie_nav_icon(&painter, 2, c, col, 6.4);
+            if hit.clicked() && !active {
+                go_to = Some(Page::Settings);
+            }
+        }
+        // avatar at the bottom of the rail
+        let av_c = egui::pos2(rail.center().x, rail.bottom() - 34.0);
+        let av = Rect::from_center_size(av_c, Vec2::splat(34.0));
+        let initial = self.clean_name().chars().next().unwrap_or('P').to_uppercase().next().unwrap_or('P');
+        rounded_gradient(&painter, av, 17.0, Color32::from_rgb(96, 74, 150), Color32::from_rgb(50, 36, 86), false);
+        painter.circle_stroke(av_c, 17.0, Stroke::new(1.4, Color32::from_rgba_unmultiplied(255, 220, 232, 70)));
+        painter.text(av_c, Align2::CENTER_CENTER, initial.to_string(), inter_bold(14.0), Color32::WHITE);
+        painter.circle_filled(av_c + Vec2::new(11.0, 11.0), 5.5, Color32::from_rgb(16, 16, 20));
+        painter.circle_filled(av_c + Vec2::new(11.0, 11.0), 3.8, Color32::from_rgb(84, 226, 140));
 
-        // account avatar at the bottom of the rail
-        let av_c = egui::pos2(rail.center().x, rail.bottom() - 38.0);
-        let av = Rect::from_center_size(av_c, Vec2::splat(38.0));
-        let initial = self
-            .clean_name()
-            .chars()
-            .next()
-            .unwrap_or('P')
-            .to_uppercase()
-            .next()
-            .unwrap_or('P');
-        rounded_gradient(&painter, av, 19.0, Color32::from_rgb(92, 70, 140), Color32::from_rgb(54, 38, 88), false);
-        painter.circle_stroke(av_c, 19.0, Stroke::new(1.5, Color32::from_rgba_unmultiplied(255, 220, 232, 70)));
-        painter.text(av_c, Align2::CENTER_CENTER, initial.to_string(), inter_bold(15.0), Color32::WHITE);
-        // online dot
-        painter.circle_filled(av_c + Vec2::new(13.0, 13.0), 6.0, Color32::from_rgb(18, 12, 26));
-        painter.circle_filled(av_c + Vec2::new(13.0, 13.0), 4.2, Color32::from_rgb(84, 226, 140));
-
-        // ---- top bar: instance pill + (window controls are drawn by the caller) ----
+        // ---- instance pill in the title bar, clear of the window controls ----
         let inst = self.current();
         let inst_label = if self.edition == 1 {
             "Bedrock".to_string()
         } else {
             format!("{}  ·  {}", inst.name, loader_label(&inst))
         };
-        let pf = inter_semi(11.6);
+        let pf = inter_semi(11.4);
         let lw = cx_text_width(&painter, &inst_label, &pf);
-        let pw = (lw + 64.0).clamp(120.0, 280.0);
+        let pw = (lw + 64.0).clamp(120.0, 260.0);
         let pill = Rect::from_min_size(
-            egui::pos2(rect.right() - 96.0 - pw, rect.top() + 16.0),
-            Vec2::new(pw, 34.0),
+            egui::pos2(rect.right() - 116.0 - pw, rect.top() + 10.0),
+            Vec2::new(pw, 28.0),
         );
         let ph = ui
             .interact(pill, egui::Id::new("clean-instance-pill"), Sense::click())
@@ -343,32 +349,31 @@ impl App {
         rounded_gradient(
             &painter,
             pill,
-            17.0,
-            cx_mix(Color32::from_rgba_unmultiplied(46, 30, 64, 220), Color32::from_rgba_unmultiplied(74, 46, 98, 236), phv),
-            cx_mix(Color32::from_rgba_unmultiplied(26, 17, 38, 220), Color32::from_rgba_unmultiplied(44, 28, 62, 236), phv),
+            14.0,
+            cx_mix(Color32::from_rgba_unmultiplied(40, 40, 50, 220), Color32::from_rgba_unmultiplied(60, 56, 74, 236), phv),
+            cx_mix(Color32::from_rgba_unmultiplied(24, 24, 31, 220), Color32::from_rgba_unmultiplied(38, 36, 48, 236), phv),
             false,
         );
         painter.rect_stroke(
             pill,
-            Rounding::same(17.0),
-            Stroke::new(1.0, cx_mix(card_edge(), Color32::from_rgba_unmultiplied(255, 220, 232, 90), phv)),
+            Rounding::same(14.0),
+            Stroke::new(1.0, cx_mix(Color32::from_rgba_unmultiplied(255, 255, 255, 28), Color32::from_rgba_unmultiplied(255, 255, 255, 80), phv)),
         );
-        // cube icon
-        let ic = egui::pos2(pill.left() + 19.0, pill.center().y);
+        let ic = egui::pos2(pill.left() + 17.0, pill.center().y);
         let icc = cx_mix(TXT_MID_C, Color32::WHITE, phv);
-        painter.rect_stroke(Rect::from_center_size(ic, Vec2::splat(11.0)), Rounding::same(3.0), Stroke::new(1.7, icc));
-        painter.line_segment([ic + Vec2::new(-5.5, -2.0), ic + Vec2::new(0.0, -5.5)], Stroke::new(1.4, icc));
-        painter.line_segment([ic + Vec2::new(0.0, -5.5), ic + Vec2::new(5.5, -2.0)], Stroke::new(1.4, icc));
+        painter.rect_stroke(Rect::from_center_size(ic, Vec2::splat(10.0)), Rounding::same(3.0), Stroke::new(1.6, icc));
+        painter.line_segment([ic + Vec2::new(-5.0, -1.8), ic + Vec2::new(0.0, -5.0)], Stroke::new(1.3, icc));
+        painter.line_segment([ic + Vec2::new(0.0, -5.0), ic + Vec2::new(5.0, -1.8)], Stroke::new(1.3, icc));
         painter.text(
-            egui::pos2(pill.left() + 32.0, pill.center().y),
+            egui::pos2(pill.left() + 29.0, pill.center().y),
             Align2::LEFT_CENTER,
-            cx_truncate(&painter, &inst_label, &pf, pill.width() - 54.0),
+            cx_truncate(&painter, &inst_label, &pf, pill.width() - 50.0),
             pf,
             cx_mix(TXT_HI_C, Color32::WHITE, phv),
         );
-        let cvx = pill.right() - 16.0;
-        painter.line_segment([egui::pos2(cvx - 3.5, pill.center().y - 2.0), egui::pos2(cvx, pill.center().y + 2.0)], Stroke::new(1.7, icc));
-        painter.line_segment([egui::pos2(cvx, pill.center().y + 2.0), egui::pos2(cvx + 3.5, pill.center().y - 2.0)], Stroke::new(1.7, icc));
+        let cvx = pill.right() - 14.0;
+        painter.line_segment([egui::pos2(cvx - 3.2, pill.center().y - 1.8), egui::pos2(cvx, pill.center().y + 1.8)], Stroke::new(1.6, icc));
+        painter.line_segment([egui::pos2(cvx, pill.center().y + 1.8), egui::pos2(cvx + 3.2, pill.center().y - 1.8)], Stroke::new(1.6, icc));
         if ph.clicked() {
             self.instance_picker = true;
         }
@@ -376,11 +381,14 @@ impl App {
         if let Some(page) = go_to {
             self.go(page);
         }
+        if open_picker {
+            self.instance_picker = true;
+        }
 
-        // main content area (right of the rail, under the top bar)
+        // main content area (right of the rail, under the title bar)
         Rect::from_min_max(
-            egui::pos2(rail.right() + 26.0, rect.top() + 66.0),
-            egui::pos2(rect.right() - 22.0, rect.bottom() - 20.0),
+            egui::pos2(rail.right() + 18.0, rect.top() + top_h + 4.0),
+            egui::pos2(rect.right() - 20.0, rect.bottom() - 18.0),
         )
     }
 
@@ -400,119 +408,163 @@ impl App {
 
     // --------------------------------------------------------------- home -----
 
+    /// Home in the style of the reference: hero art with a glowing golden cube,
+    /// a floating "Recent News" panel on the left and the launch card on the right.
     fn clean_home(&mut self, ui: &mut egui::Ui, main: Rect) {
         let ctx = ui.ctx().clone();
         let painter = ui.painter().with_clip_rect(main);
         let enter = cx_ease(self.page_enter.clamp(0.0, 1.0));
-        let slide = (1.0 - enter) * 14.0;
+        let slide = (1.0 - enter) * 12.0;
         let name = self.clean_name();
         let running = self.game_alive();
         let launching = self.launching.load(std::sync::atomic::Ordering::Relaxed);
         let ready = self.time > 0.6;
 
-        let left_w = (main.width() * 0.44).clamp(300.0, 440.0);
-        let left = Rect::from_min_max(main.min, egui::pos2(main.left() + left_w, main.bottom()));
-        let right = Rect::from_min_max(egui::pos2(left.right() + 26.0, main.top()), main.max);
+        // ---------- hero panel ----------
+        let hero = main.translate(Vec2::new(0.0, slide));
+        rounded_gradient(&painter, hero, 22.0, Color32::from_rgb(24, 26, 31), Color32::from_rgb(11, 12, 15), false);
+        painter.rect_stroke(hero, Rounding::same(22.0), Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 22)));
 
-        // ---------- welcome header ----------
-        let wy = left.top() + 18.0 + slide;
+        // quilt of soft coloured tiles on the left, slowly drifting
+        {
+            let clip = painter.with_clip_rect(hero.shrink(2.0));
+            let pal: [(u8, u8, u8); 5] = [(150, 214, 120), (96, 140, 240), (255, 208, 96), (72, 190, 200), (120, 90, 220)];
+            for i in 0..34usize {
+                let fi = i as f32;
+                let gx = ((fi * 0.618 + 0.11) % 1.0) * 0.56;
+                let gy = ((fi * 0.371 + 0.07) % 1.0) * 0.86;
+                let px = hero.left() + hero.width() * (gx - 0.06) + 14.0 * (self.time * 0.22 + fi * 1.3).sin();
+                let py = hero.top() + hero.height() * (gy - 0.04) + 10.0 * (self.time * 0.18 + fi * 0.9).cos();
+                let sz = 34.0 + 34.0 * ((fi * 0.47 + 0.3) % 1.0);
+                let ang = 0.35 + 0.25 * ((fi * 0.23) % 1.0) + 0.05 * (self.time * 0.15 + fi).sin();
+                let (r, g, b) = pal[i % pal.len()];
+                let fade = (1.0 - gx / 0.56).clamp(0.0, 1.0) * (1.0 - gy / 0.86).clamp(0.0, 1.0);
+                let a = (110.0 * (0.25 + 0.75 * fade)) as u8;
+                let (ca, sa) = (ang.cos(), ang.sin());
+                let h2 = sz * 0.5;
+                let pts: Vec<egui::Pos2> = [(-h2, -h2), (h2, -h2), (h2, h2), (-h2, h2)]
+                    .iter()
+                    .map(|(x, y)| egui::pos2(px + x * ca - y * sa, py + x * sa + y * ca))
+                    .collect();
+                clip.add(egui::Shape::convex_polygon(pts, Color32::from_rgba_unmultiplied(r, g, b, a), Stroke::NONE));
+            }
+
+            // glowing golden cube floating in the middle
+            let bob = 8.0 * (self.time * 0.9).sin();
+            let c = egui::pos2(hero.left() + hero.width() * 0.62, hero.top() + hero.height() * 0.40 + bob);
+            radial_glow(&clip, c, 190.0, Color32::from_rgb(255, 196, 86), 42);
+            let rot = 0.42 + 0.06 * (self.time * 0.4).sin();
+            for (k, (half, col)) in [(46.0f32, Color32::from_rgb(248, 198, 74)), (40.0, Color32::from_rgb(255, 232, 150)), (30.0, Color32::from_rgb(255, 250, 214))].iter().enumerate() {
+                let _ = k;
+                let (ca, sa) = (rot.cos(), rot.sin());
+                let pts: Vec<egui::Pos2> = [(-*half, -*half), (*half, -*half), (*half, *half), (-*half, *half)]
+                    .iter()
+                    .map(|(x, y)| egui::pos2(c.x + x * ca - y * sa, c.y + x * sa + y * ca))
+                    .collect();
+                clip.add(egui::Shape::convex_polygon(pts, *col, Stroke::NONE));
+            }
+            // tiny floating dust
+            for i in 0..10usize {
+                let fi = i as f32;
+                let dx = hero.left() + hero.width() * ((fi * 0.271 + 0.13) % 1.0) + 8.0 * (self.time * 0.5 + fi).sin();
+                let dy = hero.top() + hero.height() * ((fi * 0.317 + 0.21) % 1.0) + 6.0 * (self.time * 0.4 + fi * 1.7).cos();
+                clip.circle_filled(egui::pos2(dx, dy), 1.4, Color32::from_rgba_unmultiplied(255, 255, 255, 60));
+            }
+        }
+
+        // small welcome tag on the hero
         painter.text(
-            egui::pos2(left.left() + 4.0, wy),
+            egui::pos2(hero.left() + 22.0, hero.top() + 24.0),
             Align2::LEFT_CENTER,
-            "Welcome back,",
-            inter_med(13.5),
-            TXT_MID_C,
+            format!("Welcome back, {}", name),
+            inter_semi(12.0),
+            Color32::from_rgba_unmultiplied(255, 255, 255, 130),
         );
-        let name_f = inter_bold(38.0);
-        let name_shown = cx_truncate(&painter, &name, &name_f, left.width() - 24.0);
-        radial_glow(&painter, egui::pos2(left.left() + 110.0, wy + 36.0), 150.0, ROSE_A, 30);
-        painter.text(
-            egui::pos2(left.left() + 5.0, wy + 38.0),
-            Align2::LEFT_CENTER,
-            &name_shown,
-            name_f.clone(),
-            Color32::from_rgba_unmultiplied(6, 3, 12, 150),
+
+        // ---------- Recent News panel (floating bottom-left) ----------
+        let bottom_y = main.bottom() - (-slide) + slide - 4.0;
+        let panel_h = 172.0f32;
+        let py = bottom_y - panel_h;
+        let news_w = (main.width() * 0.615).max(340.0);
+        let news = Rect::from_min_size(egui::pos2(main.left(), py), Vec2::new(news_w, panel_h));
+        radial_glow(&painter, news.center() + Vec2::new(0.0, 10.0), news.width() * 0.55, Color32::from_rgb(2, 2, 4), 120);
+        rounded_gradient(&painter, news, 20.0, Color32::from_rgba_unmultiplied(38, 38, 48, 238), Color32::from_rgba_unmultiplied(22, 22, 29, 238), false);
+        painter.rect_stroke(news, Rounding::same(20.0), Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 30)));
+        painter.text(egui::pos2(news.left() + 18.0, news.top() + 22.0), Align2::LEFT_CENTER, "Recent News", inter_bold(14.5), TXT_HI_C);
+
+        let cards = [
+            ("Noxil 26.3 Update", "New purple wings and cleaner pets are live in game.", (120, 86, 220), (58, 34, 128)),
+            ("Marketplace Drop", "Fresh cosmetics arrived. Check the shop in the rail.", (72, 150, 120), (28, 70, 62)),
+            ("Launcher Refresh", "New clean look, faster navigation and a new picker.", (170, 74, 110), (74, 28, 52)),
+        ];
+        let cw = (news.width() - 36.0 - 24.0) / 3.0;
+        let ch = 108.0f32;
+        for (i, (title, body, c1, c2)) in cards.iter().enumerate() {
+            let r0 = Rect::from_min_size(
+                egui::pos2(news.left() + 18.0 + i as f32 * (cw + 12.0), news.top() + 48.0),
+                Vec2::new(cw, ch),
+            );
+            let hit = ui
+                .interact(r0, egui::Id::new(("clean-news", i)), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            let hv = ctx.animate_bool_with_time(egui::Id::new(("clean-news-h", i)), hit.hovered(), 0.16);
+            let r = r0.translate(Vec2::new(0.0, -3.0 * hv));
+            if hv > 0.01 {
+                radial_glow(&painter, r.center() + Vec2::new(0.0, 6.0), r.width() * 0.62, Color32::from_rgb(255, 120, 170), (26.0 * hv) as u8);
+            }
+            rounded_gradient(&painter, r, 12.0, Color32::from_rgb(c1.0.min(255) as u8, c1.1.min(255) as u8, c1.2.min(255) as u8), Color32::from_rgb(c2.0.min(255) as u8, c2.1.min(255) as u8, c2.2.min(255) as u8), false);
+            rounded_gradient(&painter, Rect::from_min_size(r.min + Vec2::new(3.0, 2.0), Vec2::new(r.width() - 6.0, 30.0)), 9.0, Color32::from_rgba_unmultiplied(255, 255, 255, 26), Color32::from_rgba_unmultiplied(255, 255, 255, 0), false);
+            painter.rect_stroke(r, Rounding::same(12.0), Stroke::new(1.0, cx_mix(Color32::from_rgba_unmultiplied(255, 255, 255, 30), Color32::from_rgba_unmultiplied(255, 220, 236, 120), hv)));
+            // soft circle art inside the card
+            radial_glow(&painter.with_clip_rect(r), egui::pos2(r.right() - 20.0, r.top() + 16.0), 34.0, Color32::from_rgb(255, 255, 255), 50);
+            painter.text(egui::pos2(r.left() + 10.0, r.top() + 42.0), Align2::LEFT_CENTER, cx_truncate(&painter, title, &inter_bold(10.4), r.width() - 20.0), inter_bold(10.4), Color32::WHITE);
+            painter.text(egui::pos2(r.left() + 10.0, r.top() + 58.0), Align2::LEFT_CENTER, cx_truncate(&painter, body, &inter_med(8.6), r.width() - 20.0), inter_med(8.6), Color32::from_rgba_unmultiplied(255, 255, 255, 190));
+            painter.text(egui::pos2(r.left() + 10.0, r.top() + 72.0), Align2::LEFT_CENTER, cx_truncate(&painter, "Open in game", &inter_med(8.6), r.width() - 20.0), inter_med(8.6), Color32::from_rgba_unmultiplied(255, 255, 255, 190));
+            if hit.clicked() {
+                if i == 1 {
+                    self.go(Page::Market);
+                } else if i == 0 {
+                    self.go(Page::Looks);
+                }
+            }
+        }
+
+        // ---------- launch card (floating bottom-right) ----------
+        let card = Rect::from_min_max(
+            egui::pos2(news.right() + 14.0, py),
+            egui::pos2(main.right(), py + panel_h),
         );
-        painter.text(
-            egui::pos2(left.left() + 4.0, wy + 36.0),
-            Align2::LEFT_CENTER,
-            &name_shown,
-            name_f,
-            TXT_HI_C,
-        );
-        // status line
+        radial_glow(&painter, card.center() + Vec2::new(0.0, 10.0), card.width() * 0.55, Color32::from_rgb(2, 2, 4), 120);
+        rounded_gradient(&painter, card, 20.0, Color32::from_rgba_unmultiplied(40, 40, 50, 240), Color32::from_rgba_unmultiplied(23, 23, 30, 240), false);
+        painter.rect_stroke(card, Rounding::same(20.0), Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 30)));
+        painter.text(egui::pos2(card.left() + 18.0, card.top() + 26.0), Align2::LEFT_CENTER, "NOXIL Client", inter_bold(16.5), TXT_HI_C);
+        let chev = egui::pos2(card.right() - 22.0, card.top() + 26.0);
+        painter.line_segment([chev + Vec2::new(-3.0, -5.0), chev + Vec2::new(2.5, 0.0)], Stroke::new(1.7, TXT_MID_C));
+        painter.line_segment([chev + Vec2::new(2.5, 0.0), chev + Vec2::new(-3.0, 5.0)], Stroke::new(1.7, TXT_MID_C));
         let (status, dot) = if running {
-            ("Game running", Color32::from_rgb(255, 196, 92))
+            ("Game running".to_string(), Color32::from_rgb(255, 196, 92))
         } else if launching {
-            ("Launching…", Color32::from_rgb(160, 140, 255))
+            ("Launching…".to_string(), Color32::from_rgb(160, 140, 255))
         } else {
-            ("Ready to play", Color32::from_rgb(84, 226, 140))
+            (format!("Ready  ·  {}", name), Color32::from_rgb(84, 226, 140))
         };
-        let sy = wy + 74.0;
-        let sf = inter_med(12.0);
-        let sw = cx_text_width(&painter, status, &sf);
-        let dot_x = left.left() + 4.0 + 5.0;
-        radial_glow(&painter, egui::pos2(dot_x, sy), 11.0, dot, 90);
-        painter.circle_filled(egui::pos2(dot_x, sy), 4.2, dot);
-        painter.text(egui::pos2(dot_x + 13.0, sy), Align2::LEFT_CENTER, status, sf, TXT_MID_C);
-        let _ = sw;
+        radial_glow(&painter, egui::pos2(card.left() + 22.0, card.top() + 50.0), 10.0, dot, 90);
+        painter.circle_filled(egui::pos2(card.left() + 22.0, card.top() + 50.0), 3.8, dot);
+        painter.text(egui::pos2(card.left() + 32.0, card.top() + 50.0), Align2::LEFT_CENTER, cx_truncate(&painter, &status, &inter_med(11.0), card.width() - 52.0), inter_med(11.0), TXT_MID_C);
 
-        // ---------- launch card ----------
-        let card = Rect::from_min_size(
-            egui::pos2(left.left(), sy + 26.0),
-            Vec2::new(left.width(), 268.0),
-        );
-        radial_glow(&painter, card.center() + Vec2::new(0.0, 16.0), card.width() * 0.62, Color32::from_rgb(4, 2, 8), 130);
-        rounded_gradient(&painter, card, 22.0, Color32::from_rgb(CARD_TOP.0, CARD_TOP.1, CARD_TOP.2), Color32::from_rgb(CARD_BOT.0, CARD_BOT.1, CARD_BOT.2), false);
-        rounded_gradient(
-            &painter,
-            Rect::from_min_size(card.min + Vec2::new(10.0, 2.0), Vec2::new(card.width() - 20.0, 54.0)),
-            16.0,
-            Color32::from_rgba_unmultiplied(255, 224, 238, 16),
-            Color32::from_rgba_unmultiplied(255, 224, 238, 0),
-            false,
-        );
-        painter.rect_stroke(card, Rounding::same(22.0), Stroke::new(1.0, card_edge()));
-
-        // instance row inside the card
-        let inst = self.current();
-        let iy = card.top() + 46.0;
-        let icon = Rect::from_min_size(egui::pos2(card.left() + 20.0, iy - 22.0), Vec2::splat(44.0));
-        rounded_gradient(&painter, icon, 12.0, Color32::from_rgb(255, 130, 172), ROSE_B, false);
-        let vshort = inst.mc_version.split('.').take(2).collect::<Vec<_>>().join(".");
-        painter.text(icon.center(), Align2::CENTER_CENTER, cx_truncate(&painter, &vshort, &inter_bold(13.0), 36.0), inter_bold(13.0), Color32::WHITE);
-        painter.text(
-            egui::pos2(icon.right() + 12.0, iy - 8.0),
-            Align2::LEFT_CENTER,
-            cx_truncate(&painter, &inst.name, &inter_semi(15.0), card.width() - 220.0),
-            inter_semi(15.0),
-            TXT_HI_C,
-        );
-        let sub = format!("Minecraft {}  ·  {}", inst.mc_version, loader_label(&inst));
-        painter.text(
-            egui::pos2(icon.right() + 12.0, iy + 10.0),
-            Align2::LEFT_CENTER,
-            cx_truncate(&painter, &sub, &inter_med(11.2), card.width() - 220.0),
-            inter_med(11.2),
-            TXT_LOW_C,
-        );
-
-        // Java / Bedrock sliding toggle at the right of the instance row
-        let tg = Rect::from_min_size(egui::pos2(card.right() - 18.0 - 124.0, iy - 17.0), Vec2::new(124.0, 34.0));
-        painter.rect_filled(tg, Rounding::same(17.0), Color32::from_rgba_unmultiplied(12, 8, 20, 200));
-        painter.rect_stroke(tg, Rounding::same(17.0), Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 220, 232, 26)));
-        let half = 58.0f32;
-        let j_hit = ui.interact(Rect::from_min_size(egui::pos2(tg.left() + 4.0, tg.top() + 4.0), Vec2::new(half, 26.0)), egui::Id::new("clean-ed-java"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
-        let b_hit = ui.interact(Rect::from_min_size(egui::pos2(tg.left() + 4.0 + half + 2.0, tg.top() + 4.0), Vec2::new(half, 26.0)), egui::Id::new("clean-ed-bedrock"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        // edition toggle (small) right under the status line
+        let tg = Rect::from_min_size(egui::pos2(card.left() + 18.0, card.top() + 68.0), Vec2::new(112.0, 28.0));
+        painter.rect_filled(tg, Rounding::same(14.0), Color32::from_rgba_unmultiplied(12, 12, 16, 200));
+        painter.rect_stroke(tg, Rounding::same(14.0), Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 24)));
+        let half = 52.0f32;
+        let j_hit = ui.interact(Rect::from_min_size(egui::pos2(tg.left() + 4.0, tg.top() + 4.0), Vec2::new(half, 20.0)), egui::Id::new("clean-ed-java"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        let b_hit = ui.interact(Rect::from_min_size(egui::pos2(tg.left() + 6.0 + half, tg.top() + 4.0), Vec2::new(half, 20.0)), egui::Id::new("clean-ed-bedrock"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
         let sel_k = ctx.animate_value_with_time(egui::Id::new("clean-ed-k"), self.edition as f32, 0.20);
-        let seg = Rect::from_center_size(
-            egui::pos2(tg.center().x - 31.0 + sel_k * 62.0, tg.center().y),
-            Vec2::new(56.0, 26.0),
-        );
-        rounded_gradient(&painter, seg, 13.0, ROSE_A, ROSE_B, false);
-        let dim_c = Color32::from_rgb(168, 156, 186);
-        painter.text(egui::pos2(tg.center().x - 31.0, tg.center().y), Align2::CENTER_CENTER, "Java", inter_semi(11.2), cx_mix(dim_c, Color32::WHITE, 1.0 - sel_k));
-        painter.text(egui::pos2(tg.center().x + 31.0, tg.center().y), Align2::CENTER_CENTER, "Bedrock", inter_semi(11.2), cx_mix(dim_c, Color32::WHITE, sel_k));
+        let seg = Rect::from_center_size(egui::pos2(tg.center().x - 28.0 + sel_k * 56.0, tg.center().y), Vec2::new(52.0, 20.0));
+        rounded_gradient(&painter, seg, 10.0, Color32::from_rgb(110, 100, 140), Color32::from_rgb(72, 64, 100), false);
+        let dim_c = Color32::from_rgb(160, 158, 176);
+        painter.text(egui::pos2(tg.center().x - 28.0, tg.center().y), Align2::CENTER_CENTER, "Java", inter_semi(9.8), cx_mix(dim_c, Color32::WHITE, 1.0 - sel_k));
+        painter.text(egui::pos2(tg.center().x + 28.0, tg.center().y), Align2::CENTER_CENTER, "Bedrock", inter_semi(9.8), cx_mix(dim_c, Color32::WHITE, sel_k));
         if j_hit.clicked() && self.edition != 0 {
             self.edition = 0;
             self.version_menu = false;
@@ -522,72 +574,27 @@ impl App {
             self.version_menu = false;
         }
 
-        // big Play button
-        let pb = Rect::from_min_size(egui::pos2(card.left() + 18.0, iy + 42.0), Vec2::new(card.width() - 36.0, 72.0));
-        let phit = ui
-            .interact(pb, egui::Id::new("clean-play"), Sense::click())
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        // big Play button: soft light pill like the reference
+        let pb = Rect::from_min_max(
+            egui::pos2(card.left() + 16.0, card.bottom() - 16.0 - 48.0),
+            egui::pos2(card.right() - 16.0, card.bottom() - 16.0),
+        );
+        let phit = ui.interact(pb, egui::Id::new("clean-play"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
         let phov = ctx.animate_bool_with_time(egui::Id::new("clean-play-h"), phit.hovered(), 0.15);
         let pressed = phit.is_pointer_button_down_on();
-        let pbr = pb.translate(Vec2::new(0.0, if pressed { 3.0 } else { -2.0 * phov }));
-        radial_glow(&painter, pbr.center() + Vec2::new(0.0, 10.0), pbr.width() * 0.48, if running { Color32::from_rgb(226, 70, 70) } else { ROSE_A }, (70.0 + 26.0 * phov + 8.0 * (self.time * 2.2).sin()) as u8);
-        let (t3, m3, b3) = if running {
-            (
-                cx_mix(Color32::from_rgb(255, 158, 150), Color32::from_rgb(255, 184, 176), phov),
-                cx_mix(Color32::from_rgb(244, 96, 88), Color32::from_rgb(255, 120, 110), phov),
-                cx_mix(Color32::from_rgb(196, 48, 48), Color32::from_rgb(222, 66, 60), phov),
-            )
+        let pbr = pb.translate(Vec2::new(0.0, if pressed { 2.0 } else { -1.0 * phov }));
+        radial_glow(&painter, pbr.center() + Vec2::new(0.0, 6.0), pbr.width() * 0.46, if running { Color32::from_rgb(226, 70, 70) } else { ROSE_A }, (42.0 + 24.0 * phov + 6.0 * (self.time * 2.2).sin()) as u8);
+        let (t3, b3, ink) = if running {
+            (cx_mix(Color32::from_rgb(226, 86, 86), Color32::from_rgb(240, 110, 110), phov), cx_mix(Color32::from_rgb(160, 40, 44), Color32::from_rgb(186, 56, 60), phov), Color32::WHITE)
         } else {
-            (
-                cx_mix(Color32::from_rgb(255, 200, 220), Color32::from_rgb(255, 224, 236), phov),
-                cx_mix(Color32::from_rgb(255, 104, 158), Color32::from_rgb(255, 136, 180), phov),
-                cx_mix(Color32::from_rgb(216, 40, 112), Color32::from_rgb(238, 66, 134), phov),
-            )
+            (cx_mix(Color32::from_rgb(250, 250, 252), Color32::from_rgb(255, 230, 240), phov), cx_mix(Color32::from_rgb(214, 214, 224), Color32::from_rgb(244, 190, 210), phov), cx_mix(Color32::from_rgb(28, 24, 38), Color32::from_rgb(96, 20, 56), phov))
         };
-        rounded_gradient3(&painter, pbr, 36.0, t3, m3, b3);
-        rounded_gradient(
-            &painter,
-            Rect::from_min_size(pbr.min + Vec2::new(6.0, 2.5), Vec2::new(pbr.width() - 12.0, pbr.height() * 0.44)),
-            30.0,
-            Color32::from_rgba_unmultiplied(255, 255, 255, 90),
-            Color32::from_rgba_unmultiplied(255, 255, 255, 0),
-            false,
-        );
-        {
-            let phase = (self.time * 0.42) % 1.0;
-            let sx = pbr.left() - 70.0 + phase * (pbr.width() + 140.0);
-            let clip_p = painter.with_clip_rect(pbr);
-            radial_glow(&clip_p, egui::pos2(sx, pbr.center().y - 8.0), 34.0, Color32::WHITE, 40);
-        }
-        painter.rect_stroke(pbr, Rounding::same(36.0), Stroke::new(1.3, Color32::from_rgba_unmultiplied(255, 255, 255, 90)));
+        rounded_gradient(&painter, pbr, 14.0, t3, b3, false);
+        rounded_gradient(&painter, Rect::from_min_size(pbr.min + Vec2::new(5.0, 2.0), Vec2::new(pbr.width() - 10.0, pbr.height() * 0.44)), 11.0, Color32::from_rgba_unmultiplied(255, 255, 255, 110), Color32::from_rgba_unmultiplied(255, 255, 255, 0), false);
+        painter.rect_stroke(pbr, Rounding::same(14.0), Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, if running { 60 } else { 120 })));
         let label = if running { "Stop" } else if launching { "Launching…" } else { "Play" };
-        let lf = inter_bold(23.0);
-        let ltw = cx_text_width(&painter, label, &lf);
-        let group = 16.0 + 12.0 + ltw;
-        let gx = pbr.center().x - group * 0.5;
-        let iy2 = pbr.center().y;
-        let icon_draw = |oy: f32, c: Color32| -> egui::Shape {
-            let pts = if running {
-                vec![
-                    egui::pos2(gx + 2.0, iy2 - 8.0 + oy),
-                    egui::pos2(gx + 15.0, iy2 - 8.0 + oy),
-                    egui::pos2(gx + 15.0, iy2 + 8.0 + oy),
-                    egui::pos2(gx + 2.0, iy2 + 8.0 + oy),
-                ]
-            } else {
-                vec![
-                    egui::pos2(gx + 1.0, iy2 - 9.0 + oy),
-                    egui::pos2(gx + 1.0, iy2 + 9.0 + oy),
-                    egui::pos2(gx + 15.0, iy2 - 1.0 + oy),
-                    egui::pos2(gx + 15.0, iy2 + 1.0 + oy),
-                ]
-            };
-            egui::Shape::convex_polygon(pts, c, Stroke::NONE)
-        };
-        painter.add(icon_draw(2.0, Color32::from_rgba_unmultiplied(110, 12, 48, 110)));
-        painter.add(icon_draw(0.0, Color32::WHITE));
-        painter.text(egui::pos2(gx + 28.0, iy2 + 1.5), Align2::LEFT_CENTER, label, lf.clone(), Color32::from_rgba_unmultiplied(110, 12, 48, 110));
-        painter.text(egui::pos2(gx + 28.0, iy2), Align2::LEFT_CENTER, label, lf, Color32::WHITE);
+        let lf = inter_bold(16.0);
+        painter.text(pbr.center() + Vec2::new(0.0, 1.0), Align2::CENTER_CENTER, label, lf, ink);
         if phit.clicked() && ready && !launching {
             if running {
                 self.stop_game();
@@ -604,180 +611,6 @@ impl App {
                 self.play();
             }
         }
-
-        // quick buttons row (instances + locker)
-        let qy = pb.bottom() + 16.0;
-        let qh = 36.0f32;
-        let qw = (card.width() - 36.0 - 10.0) * 0.5;
-        let q1 = Rect::from_min_size(egui::pos2(card.left() + 18.0, qy), Vec2::new(qw, qh));
-        let q2 = Rect::from_min_size(egui::pos2(q1.right() + 10.0, qy), Vec2::new(qw, qh));
-        let mut open_picker = false;
-        let mut open_locker = false;
-        for (i, (r, txt, _)) in [(q1, "Instances", 0), (q2, "Locker", 1)].iter().enumerate() {
-            let hit = ui
-                .interact(*r, egui::Id::new(("clean-quick", i)), Sense::click())
-                .on_hover_cursor(egui::CursorIcon::PointingHand);
-            let hv = ctx.animate_bool_with_time(egui::Id::new(("clean-quick-h", i)), hit.hovered(), 0.14);
-            rounded_gradient(
-                &painter,
-                *r,
-                12.0,
-                cx_mix(Color32::from_rgb(42, 28, 58), Color32::from_rgb(64, 42, 84), hv),
-                cx_mix(Color32::from_rgb(28, 18, 40), Color32::from_rgb(44, 28, 60), hv),
-                false,
-            );
-            painter.rect_stroke(
-                *r,
-                Rounding::same(12.0),
-                Stroke::new(1.0, cx_mix(Color32::from_rgba_unmultiplied(255, 214, 228, 26), Color32::from_rgba_unmultiplied(255, 220, 232, 80), hv)),
-            );
-            painter.text(r.center(), Align2::CENTER_CENTER, *txt, inter_semi(12.2), cx_mix(TXT_MID_C, Color32::WHITE, hv));
-            if hit.clicked() {
-                if i == 0 {
-                    open_picker = true;
-                } else {
-                    open_locker = true;
-                }
-            }
-        }
-        if open_picker {
-            self.instance_picker = true;
-        }
-        if open_locker {
-            self.go(Page::Looks);
-        }
-
-        // footer line
-        let foot = format!("Noxil Client  ·  {} instances", self.instances.len());
-        painter.text(egui::pos2(left.left() + 4.0, card.bottom() + 26.0), Align2::LEFT_CENTER, foot, inter_med(11.0), TXT_LOW_C);
-
-        // ---------- character showcase ----------
-        let sc = Rect::from_min_size(right.min, Vec2::new(right.width(), right.height().max(240.0)));
-        radial_glow(&painter, sc.center() + Vec2::new(0.0, sc.height() * 0.30), sc.width() * 0.62, Color32::from_rgb(4, 2, 8), 110);
-        rounded_gradient(&painter, sc, 24.0, Color32::from_rgb(30, 20, 44), Color32::from_rgb(18, 12, 28), false);
-        radial_glow(&painter, sc.center() + Vec2::new(0.0, sc.height() * 0.10), sc.width() * 0.55, ROSE_A, 34);
-        rounded_gradient(
-            &painter,
-            Rect::from_min_size(sc.min + Vec2::new(12.0, 2.0), Vec2::new(sc.width() - 24.0, 70.0)),
-            18.0,
-            Color32::from_rgba_unmultiplied(255, 224, 238, 14),
-            Color32::from_rgba_unmultiplied(255, 224, 238, 0),
-            false,
-        );
-        painter.rect_stroke(sc, Rounding::same(24.0), Stroke::new(1.0, card_edge()));
-
-        // pedestal
-        let ped_c = egui::pos2(sc.center().x, sc.bottom() - 62.0);
-        radial_glow(&painter, ped_c + Vec2::new(0.0, 4.0), sc.width() * 0.34, Color32::from_rgb(255, 96, 150), 40);
-        let ped = Rect::from_center_size(ped_c, Vec2::new(sc.width() * 0.46, 20.0));
-        rounded_gradient(&painter, ped, 10.0, Color32::from_rgba_unmultiplied(92, 62, 124, 150), Color32::from_rgba_unmultiplied(40, 26, 60, 90), false);
-        painter.rect_stroke(ped, Rounding::same(10.0), Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 214, 232, 40)));
-
-        let size = (sc.height() * 0.46).clamp(150.0, 230.0);
-        let center = egui::pos2(sc.center().x, sc.top() + sc.height() * 0.52);
-        self.clean_player(ui, sc, center, size, &name);
-    }
-
-    /// Still 3D character that turns when dragged, with the pet beside it and
-    /// the name pill clearly above the head.
-    fn clean_player(&mut self, ui: &mut egui::Ui, sc: Rect, center: egui::Pos2, size: f32, name: &str) {
-        let ctx = ui.ctx().clone();
-        let painter = ui.painter().with_clip_rect(sc);
-        self.load_slots();
-        let feet = egui::pos2(center.x, center.y + size * 0.5);
-        let head_top = feet.y - size * 1.20;
-        radial_glow(&painter, egui::pos2(feet.x, feet.y - size * 0.5), size * 1.05, ROSE_A, 42);
-
-        // pet
-        let pet_name = self
-            .market
-            .state
-            .as_ref()
-            .and_then(|s| {
-                let id = self.market.slot_pet?;
-                s.listings.iter().find(|l| l.id == id).map(|l| l.name.to_lowercase())
-            })
-            .unwrap_or_else(|| "kitty".to_string());
-        let pet_rect = Rect::from_center_size(
-            egui::pos2(feet.x - size * 0.40, feet.y - size * 0.22),
-            Vec2::splat(size * 0.60),
-        );
-        preview_pet(&painter, pet_rect, &pet_name, self.time);
-
-        // drag area to rotate the model
-        let area = Rect::from_min_max(
-            egui::pos2(center.x - size * 0.50, head_top - 4.0),
-            egui::pos2(center.x + size * 0.50, feet.y + 6.0),
-        );
-        let rot = ui.interact(area, egui::Id::new("clean-skin-drag"), Sense::drag());
-        if rot.dragged() {
-            self.cookie_yaw += rot.drag_delta().x * 0.012;
-            ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
-        } else if rot.hovered() {
-            ctx.set_cursor_icon(egui::CursorIcon::Grab);
-        }
-        cx_skin_3d(
-            &painter,
-            feet,
-            size,
-            self.skin.as_ref(),
-            self.head.as_ref(),
-            self.cookie_yaw,
-            0.06,
-            self.skin_slim,
-        );
-
-        // name pill, centered and floating above the head with a clear gap
-        let nf = inter_semi(11.6);
-        let tw = cx_text_width(&painter, name, &nf);
-        let coin_r = 5.5f32;
-        let gap = 7.0f32;
-        let group_w = tw + gap + coin_r * 2.0;
-        let pill_w = group_w + 34.0;
-        let pill = Rect::from_min_size(
-            egui::pos2(center.x - pill_w * 0.5, head_top - 40.0),
-            Vec2::new(pill_w, 26.0),
-        );
-        radial_glow(&painter, pill.center() + Vec2::new(0.0, 4.0), pill_w * 0.7, Color32::from_rgb(4, 2, 8), 90);
-        rounded_gradient(
-            &painter,
-            pill,
-            13.0,
-            Color32::from_rgb(70, 46, 100),
-            Color32::from_rgb(38, 24, 58),
-            false,
-        );
-        rounded_gradient(
-            &painter,
-            Rect::from_min_size(pill.min + Vec2::new(4.0, 1.5), Vec2::new(pill.width() - 8.0, 10.0)),
-            6.0,
-            Color32::from_rgba_unmultiplied(255, 230, 242, 34),
-            Color32::from_rgba_unmultiplied(255, 230, 242, 0),
-            false,
-        );
-        painter.rect_stroke(
-            pill,
-            Rounding::same(13.0),
-            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 220, 236, 70)),
-        );
-        let text_left = pill.center().x - group_w * 0.5;
-        painter.text(
-            egui::pos2(text_left, pill.center().y),
-            Align2::LEFT_CENTER,
-            name,
-            nf,
-            TXT_HI_C,
-        );
-        market_coin(&painter, egui::pos2(text_left + tw + gap + coin_r, pill.center().y), coin_r);
-
-        // small hint at the bottom of the showcase
-        painter.text(
-            egui::pos2(sc.center().x, sc.bottom() - 26.0),
-            Align2::CENTER_CENTER,
-            "drag to rotate",
-            inter_med(10.2),
-            Color32::from_rgba_unmultiplied(207, 196, 218, 130),
-        );
     }
 
     // ----------------------------------------------------------- settings -----
