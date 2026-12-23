@@ -8985,29 +8985,81 @@ impl App {
         self.cookie_nav(ui, rect);
     }
 
-    /// Floating bottom pill navigation: Home / Locker / Settings.
+    /// Floating bottom pill navigation: Home / Locker / Settings, with a sliding
+    /// rose gradient pill and painted icons.
     fn cookie_nav(&mut self, ui: &mut egui::Ui, rect: Rect) {
+        let ctx = ui.ctx().clone();
         let painter = ui.painter().with_clip_rect(rect);
         let items: [(Page, &str); 3] = [
             (Page::Home, "Home"),
             (Page::Looks, "Locker"),
             (Page::Settings, "Settings"),
         ];
-        let pw = 104.0f32;
-        let gap = 4.0f32;
-        let h = 52.0f32;
-        let inner_h = h - 12.0;
+        let pw = 116.0f32;
+        let gap = 6.0f32;
+        let h = 54.0f32;
+        let inner_h = h - 12.0f32;
         let total = pw * 3.0 + gap * 2.0 + 16.0;
         let bar = Rect::from_min_size(
             egui::pos2(rect.center().x - total * 0.5, rect.bottom() - h - 22.0),
             Vec2::new(total, h),
         );
-        painter.rect_filled(bar, Rounding::same(h * 0.5), Color32::from_rgba_unmultiplied(76, 26, 36, 156));
+        radial_glow(&painter, bar.center() + Vec2::new(0.0, 10.0), total * 0.42, Color32::from_rgb(30, 6, 14), 110);
+        rounded_gradient(
+            &painter,
+            bar,
+            h * 0.5,
+            Color32::from_rgba_unmultiplied(98, 34, 50, 190),
+            Color32::from_rgba_unmultiplied(58, 18, 30, 190),
+            false,
+        );
+        rounded_gradient(
+            &painter,
+            Rect::from_min_size(bar.min + Vec2::new(10.0, 1.5), Vec2::new(bar.width() - 20.0, h * 0.42)),
+            h * 0.40,
+            Color32::from_rgba_unmultiplied(255, 226, 234, 26),
+            Color32::from_rgba_unmultiplied(255, 226, 234, 0),
+            false,
+        );
         painter.rect_stroke(
             bar,
             Rounding::same(h * 0.5),
-            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 190, 205, 42)),
+            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 200, 214, 64)),
         );
+        let idx_f = match self.page {
+            Page::Home => 0.0,
+            Page::Looks | Page::Market => 1.0,
+            Page::Settings => 2.0,
+            _ => 0.0,
+        };
+        let k = ctx.animate_value_with_time(egui::Id::new("cookie-nav-k"), idx_f, 0.20);
+        let pill = Rect::from_min_size(
+            egui::pos2(bar.left() + 8.0 + k * (pw + gap), bar.top() + 6.0),
+            Vec2::new(pw, inner_h),
+        );
+        radial_glow(&painter, pill.center(), pw * 0.62, Color32::from_rgb(255, 96, 140), 70);
+        rounded_gradient(
+            &painter,
+            pill,
+            inner_h * 0.5,
+            Color32::from_rgb(255, 152, 180),
+            Color32::from_rgb(255, 78, 130),
+            false,
+        );
+        rounded_gradient(
+            &painter,
+            Rect::from_min_size(pill.min + Vec2::new(6.0, 1.5), Vec2::new(pill.width() - 12.0, inner_h * 0.46)),
+            inner_h * 0.42,
+            Color32::from_rgba_unmultiplied(255, 255, 255, 60),
+            Color32::from_rgba_unmultiplied(255, 255, 255, 0),
+            false,
+        );
+        painter.rect_stroke(
+            pill,
+            Rounding::same(inner_h * 0.5),
+            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 70)),
+        );
+
         let mut target: Option<Page> = None;
         for (i, (page, label)) in items.iter().enumerate() {
             let r = Rect::from_min_size(
@@ -9018,45 +9070,42 @@ impl App {
             let hit = ui
                 .interact(r, egui::Id::new(("cookie-nav", i)), Sense::click())
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
-            let hov = ui.ctx().animate_bool_with_time(
-                egui::Id::new(("cookie-nav-h", i)),
-                hit.hovered(),
-                0.14,
-            );
-            if active {
-                rounded_gradient(
-                    &painter,
-                    r,
-                    inner_h * 0.5,
-                    Color32::from_rgb(255, 150, 178),
-                    Color32::from_rgb(255, 82, 132),
-                    false,
-                );
-                rounded_gradient(
-                    &painter,
-                    Rect::from_min_size(r.min, Vec2::new(r.width(), r.height() * 0.5)),
-                    inner_h * 0.5,
-                    Color32::from_rgba_unmultiplied(255, 255, 255, 44),
-                    Color32::from_rgba_unmultiplied(255, 255, 255, 0),
-                    false,
-                );
-                painter.text(r.center(), Align2::CENTER_CENTER, *label, inter_semi(13.4), Color32::WHITE);
+            let hov = ctx.animate_bool_with_time(egui::Id::new(("cookie-nav-h", i)), hit.hovered(), 0.14);
+            let lf = inter_semi(13.2);
+            let lw = cx_text_width(&painter, label, &lf);
+            let iw = 16.0f32;
+            let gap2 = 7.0f32;
+            let group = iw + gap2 + lw;
+            let x0 = r.center().x - group * 0.5;
+            let col = if active {
+                Color32::WHITE
             } else {
-                if hov > 0.01 {
-                    painter.rect_filled(
-                        r,
-                        Rounding::same(inner_h * 0.5),
-                        Color32::from_rgba_unmultiplied(255, 200, 210, (30.0 * hov) as u8),
-                    );
-                }
-                painter.text(
-                    r.center(),
-                    Align2::CENTER_CENTER,
-                    *label,
-                    inter_semi(13.4),
-                    cx_mix(Color32::from_rgb(255, 214, 222), Color32::WHITE, hov),
+                cx_mix(Color32::from_rgb(255, 214, 222), Color32::WHITE, hov)
+            };
+            if hov > 0.01 && !active {
+                painter.rect_filled(
+                    r,
+                    Rounding::same(inner_h * 0.5),
+                    Color32::from_rgba_unmultiplied(255, 200, 210, (26.0 * hov) as u8),
                 );
             }
+            cookie_nav_icon(&painter, i, egui::pos2(x0 + iw * 0.5, r.center().y), col, 6.2);
+            if active {
+                painter.text(
+                    egui::pos2(x0 + iw + gap2 + 0.7, r.center().y + 1.2),
+                    Align2::LEFT_CENTER,
+                    *label,
+                    lf.clone(),
+                    Color32::from_rgba_unmultiplied(140, 24, 60, 90),
+                );
+            }
+            painter.text(
+                egui::pos2(x0 + iw + gap2, r.center().y),
+                Align2::LEFT_CENTER,
+                *label,
+                lf,
+                col,
+            );
             if hit.clicked() {
                 target = Some(*page);
             }
@@ -9066,6 +9115,7 @@ impl App {
                 self.go(page);
             }
         }
+        ctx.request_repaint_after(std::time::Duration::from_millis(16));
     }
 
     /// 3D player character, equipped pet and floating name pill.
@@ -9192,9 +9242,16 @@ impl App {
         let center_x = rect.center().x - rect.width() * 0.07;
         let name = self.cookie_name();
 
-        // big pink title with soft dark shadow
-        let title_font = inter_bold(52.0);
-        let ty = rect.center().y - 122.0 + slide;
+        // big pink title with soft glow and dark shadow
+        let title_font = inter_bold(54.0);
+        let ty = rect.center().y - 124.0 + slide;
+        radial_glow(
+            &painter,
+            egui::pos2(center_x, ty),
+            280.0,
+            Color32::from_rgb(255, 122, 162),
+            (36.0 + 8.0 * (self.time * 1.3).sin()) as u8,
+        );
         painter.text(
             egui::pos2(center_x + 1.0, ty + 3.0),
             Align2::CENTER_CENTER,
@@ -9224,7 +9281,7 @@ impl App {
             .on_hover_cursor(egui::CursorIcon::PointingHand);
         let hover = ctx.animate_bool_with_time(egui::Id::new("cookie-launch-h"), hit.hovered(), 0.16);
         let pressed = hit.is_pointer_button_down_on();
-        let br = launch.translate(Vec2::new(0.0, if pressed { 2.5 } else { -1.0 * hover }));
+        let br = launch.translate(Vec2::new(0.0, if pressed { 3.0 } else { -2.5 * hover }));
         // soft dark drop shadow + pink halo
         radial_glow(
             &painter,
@@ -9242,7 +9299,7 @@ impl App {
             } else {
                 Color32::from_rgb(255, 88, 136)
             },
-            (92.0 + 34.0 * hover) as u8,
+            (92.0 + 34.0 * hover + 8.0 * (self.time * 2.2).sin()) as u8,
         );
         let (tc, mc, bc) = if running {
             (
@@ -9292,14 +9349,59 @@ impl App {
         } else {
             "Launch"
         };
+        let lf = inter_bold(24.0);
+        let ltw = cx_text_width(&painter, label, &lf);
+        let iw = 16.0f32;
+        let gap = 12.0f32;
+        let group_w = iw + gap + ltw;
+        let gx = br.center().x - group_w * 0.5;
+        let iy = br.center().y;
+        let shc = Color32::from_rgba_unmultiplied(120, 16, 54, 120);
+        let icon = |ox: f32, oy: f32, c: Color32| {
+            if running {
+                painter.rect_filled(
+                    Rect::from_min_size(egui::pos2(gx + ox + 2.0, iy - 8.0 + oy), Vec2::new(13.0, 13.0)),
+                    Rounding::same(3.5),
+                    c,
+                );
+            } else if launching {
+                for d in 0..3 {
+                    let ph = (self.time * 3.0 - d as f32 * 0.35).sin() * 0.5 + 0.5;
+                    painter.circle_filled(
+                        egui::pos2(gx + ox + 8.0, iy - 7.0 + oy + d as f32 * 7.0),
+                        1.9,
+                        Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (c.a() as f32 * (0.35 + 0.65 * ph)) as u8),
+                    );
+                }
+            } else {
+                painter.add(egui::Shape::convex_polygon(
+                    vec![
+                        egui::pos2(gx + ox + 1.0, iy - 9.0 + oy),
+                        egui::pos2(gx + ox + 1.0, iy + 9.0 + oy),
+                        egui::pos2(gx + ox + 15.0, iy - 1.0 + oy),
+                        egui::pos2(gx + ox + 15.0, iy + 1.0 + oy),
+                    ],
+                    c,
+                    egui::Stroke::NONE,
+                ));
+            }
+        };
+        icon(0.0, 2.0, shc);
+        icon(0.0, 0.0, Color32::WHITE);
         painter.text(
-            br.center() + Vec2::new(0.0, 1.5),
-            Align2::CENTER_CENTER,
+            egui::pos2(gx + iw + gap, iy + 1.5),
+            Align2::LEFT_CENTER,
             label,
-            inter_bold(25.0),
-            Color32::from_rgba_unmultiplied(120, 16, 54, 110),
+            lf.clone(),
+            shc,
         );
-        painter.text(br.center(), Align2::CENTER_CENTER, label, inter_bold(25.0), Color32::WHITE);
+        painter.text(
+            egui::pos2(gx + iw + gap, iy),
+            Align2::LEFT_CENTER,
+            label,
+            lf,
+            Color32::WHITE,
+        );
         if hit.clicked() && ready && !launching {
             if running {
                 self.stop_game();
@@ -9339,6 +9441,39 @@ impl App {
             Rounding::same(eh * 0.5),
             Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 190, 205, 46)),
         );
+        // sliding selected segment behind Java / Bedrock
+        let sel_k = ctx.animate_value_with_time(egui::Id::new("cookie-edition-k"), self.edition as f32, 0.22);
+        let seg_h = eh - 12.0;
+        let seg = Rect::from_center_size(
+            egui::pos2(ed.center().x - 36.0 + sel_k * 72.0, ed.center().y),
+            Vec2::new(68.0, seg_h),
+        );
+        painter.rect_filled(seg.expand(1.5), Rounding::same(seg_h * 0.5 + 1.5), Color32::from_rgba_unmultiplied(28, 8, 16, 80));
+        rounded_gradient(&painter, seg, seg_h * 0.5, Color32::from_rgb(255, 150, 178), Color32::from_rgb(255, 82, 132), false);
+        rounded_gradient(
+            &painter,
+            Rect::from_min_size(seg.min + Vec2::new(3.0, 1.0), Vec2::new(seg.width() - 6.0, seg.height() * 0.46)),
+            seg_h * 0.42,
+            Color32::from_rgba_unmultiplied(255, 255, 255, 54),
+            Color32::from_rgba_unmultiplied(255, 255, 255, 0),
+            false,
+        );
+        let dim_c = Color32::from_rgb(255, 198, 210);
+        painter.text(
+            egui::pos2(ed.center().x - 36.0, ed.center().y),
+            Align2::CENTER_CENTER,
+            "Java",
+            inter_semi(13.0),
+            cx_mix(dim_c, Color32::WHITE, 1.0 - sel_k),
+        );
+        painter.text(
+            egui::pos2(ed.center().x + 36.0, ed.center().y),
+            Align2::CENTER_CENTER,
+            "Bedrock",
+            inter_semi(13.0),
+            cx_mix(dim_c, Color32::WHITE, sel_k),
+        );
+        // chevrons
         let base_c = Color32::from_rgb(255, 214, 222);
         let lc = cx_mix(base_c, Color32::WHITE, edl);
         let lx = ed_l.center().x + if edl > 0.5 { -2.0 } else { 0.0 };
@@ -9350,14 +9485,6 @@ impl App {
         let ry = ed_r.center().y;
         painter.line_segment([egui::pos2(rx - 3.5, ry - 6.0), egui::pos2(rx + 3.5, ry)], Stroke::new(2.0, rc));
         painter.line_segment([egui::pos2(rx + 3.5, ry), egui::pos2(rx - 3.5, ry + 6.0)], Stroke::new(2.0, rc));
-        let ed_label = if self.edition == 1 { "Bedrock" } else { "Java" };
-        painter.text(
-            ed.center(),
-            Align2::CENTER_CENTER,
-            ed_label,
-            inter_semi(13.4),
-            Color32::from_rgb(255, 236, 240),
-        );
         if ed_lh.clicked() || ed_rh.clicked() {
             self.edition = if self.edition == 1 { 0 } else { 1 };
             self.version_menu = false;
@@ -9410,44 +9537,68 @@ impl App {
         let active = (self.looks_tab as usize).min(3);
         let mut tab_click: Option<u8> = None;
         if !market_page {
-            let mut tx = left + 236.0;
+            let tab_k = ctx.animate_value_with_time(egui::Id::new("cookie-tab-k"), active as f32, 0.20);
+            let tx0 = left + 236.0;
+            let tw = 78.0f32;
+            let th = 32.0f32;
+            let pill = Rect::from_min_size(
+                egui::pos2(tx0 + tab_k * (tw + 6.0), top),
+                Vec2::new(tw, th),
+            );
+            radial_glow(&painter, pill.center(), tw * 0.7, Color32::from_rgb(255, 92, 138), 58);
+            rounded_gradient(
+                &painter,
+                pill,
+                th * 0.5,
+                Color32::from_rgb(255, 150, 178),
+                Color32::from_rgb(255, 82, 132),
+                false,
+            );
+            rounded_gradient(
+                &painter,
+                Rect::from_min_size(pill.min + Vec2::new(4.0, 1.5), Vec2::new(pill.width() - 8.0, th * 0.44)),
+                th * 0.40,
+                Color32::from_rgba_unmultiplied(255, 255, 255, 50),
+                Color32::from_rgba_unmultiplied(255, 255, 255, 0),
+                false,
+            );
             for (i, label) in tabs.iter().enumerate() {
-                let tw = 78.0f32;
-                let th = 32.0f32;
-                let r = Rect::from_min_size(egui::pos2(tx, top), Vec2::new(tw, th));
+                let r = Rect::from_min_size(egui::pos2(tx0 + i as f32 * (tw + 6.0), top), Vec2::new(tw, th));
                 let sel = i == active;
                 let hit = ui
                     .interact(r, egui::Id::new(("locker-tab", i)), Sense::click())
                     .on_hover_cursor(egui::CursorIcon::PointingHand);
                 let hov = ctx.animate_bool_with_time(egui::Id::new(("locker-tab-h", i)), hit.hovered(), 0.14);
-                if sel {
-                    rounded_gradient(
-                        &painter,
-                        r,
-                        th * 0.5,
-                        Color32::from_rgb(255, 150, 178),
-                        Color32::from_rgb(255, 82, 132),
-                        false,
-                    );
-                    painter.text(r.center(), Align2::CENTER_CENTER, *label, inter_semi(12.6), Color32::WHITE);
-                } else {
+                if !sel {
                     painter.rect_filled(
                         r,
                         Rounding::same(th * 0.5),
-                        Color32::from_rgba_unmultiplied(72, 24, 36, if hov > 0.3 { 200 } else { 150 }),
+                        Color32::from_rgba_unmultiplied(72, 24, 36, (if hov > 0.3 { 200 } else { 140 }) + (hov * 20.0) as u8),
                     );
-                    painter.text(
-                        r.center(),
-                        Align2::CENTER_CENTER,
-                        *label,
-                        inter_semi(12.6),
-                        cx_mix(Color32::from_rgb(255, 214, 222), Color32::WHITE, hov),
+                    painter.rect_stroke(
+                        r,
+                        Rounding::same(th * 0.5),
+                        Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 190, 205, (30.0 + 40.0 * hov) as u8)),
                     );
                 }
+                let tc = if sel {
+                    Color32::WHITE
+                } else {
+                    cx_mix(Color32::from_rgb(255, 210, 220), Color32::WHITE, hov)
+                };
+                if sel {
+                    painter.text(
+                        r.center() + Vec2::new(0.6, 1.0),
+                        Align2::CENTER_CENTER,
+                        *label,
+                        inter_semi(12.8),
+                        Color32::from_rgba_unmultiplied(140, 24, 60, 90),
+                    );
+                }
+                painter.text(r.center(), Align2::CENTER_CENTER, *label, inter_semi(12.8), tc);
                 if hit.clicked() && !sel {
                     tab_click = Some(i as u8);
                 }
-                tx += tw + 6.0;
             }
         }
         // marketplace / locker doorway pill
@@ -9637,15 +9788,25 @@ impl App {
                 ),
             ),
         );
-        // preview panel
-        let prev = Rect::from_min_size(card.min + Vec2::new(10.0, 10.0), Vec2::new(card.width() - 20.0, 112.0));
-        p.rect_filled(prev, Rounding::same(12.0), Color32::from_rgb(30, 10, 16));
+        if hov > 0.01 {
+            radial_glow(&p, card.center() + Vec2::new(0.0, 20.0), card.width() * 0.72, Color32::from_rgb(255, 80, 128), (30.0 * hov) as u8);
+        }
+        // preview panel with gradient base
+        let prev = Rect::from_min_size(card.min + Vec2::new(10.0, 10.0), Vec2::new(card.width() - 20.0, 118.0));
+        rounded_gradient(
+            &p,
+            prev,
+            12.0,
+            cx_mix(Color32::from_rgb(46, 14, 24), Color32::from_rgb(70, 22, 38), hov),
+            Color32::from_rgb(22, 7, 13),
+            false,
+        );
         radial_glow(
             &p,
-            prev.center(),
-            prev.width() * 0.55,
-            Color32::from_rgb(255, 92, 138),
-            (30.0 + 16.0 * hov) as u8,
+            prev.center() + Vec2::new(0.0, -6.0),
+            prev.width() * 0.58,
+            Color32::from_rgb(255, 96, 142),
+            (34.0 + 18.0 * hov) as u8,
         );
         let pp = p.with_clip_rect(prev);
         let lp = prev.shrink(4.0);
@@ -9656,11 +9817,17 @@ impl App {
             pp.image(tex.id(), Rect::from_center_size(lp.center(), Vec2::new(w, h)), uv, Color32::WHITE);
             ctx.request_repaint_after(std::time::Duration::from_millis(60));
         } else if let Some(tex) = self.market.listing_texture(ctx, l) {
-            if is_wing_listing(l) || is_pet_listing(l) || is_hat_listing(l) {
+            if is_wing_listing(l) {
+                // live painted wings matching the in-game model
+                preview_wings(&pp, lp, &name_l, self.time);
+            } else if is_pet_listing(l) {
+                // live plush pet preview
+                preview_pet(&pp, lp, &name_l, self.time);
+            } else if is_hat_listing(l) {
                 // 320x256 poster: keep the whole drawing inside the panel
-                let pw = lp.width();
-                let ph = pw * 0.8;
-                let r2 = Rect::from_center_size(lp.center(), Vec2::new(pw.min(lp.height() / 0.8), ph.min(lp.height())));
+                let zoom = 1.0 + 0.07 * hov;
+                let pw0 = (lp.height() / 0.8).min(lp.width());
+                let r2 = Rect::from_center_size(lp.center(), Vec2::new(pw0 * zoom, pw0 * 0.8 * zoom));
                 pp.image(tex.id(), r2, uv_full(), Color32::WHITE);
             } else {
                 let h = lp.height();
@@ -9706,22 +9873,45 @@ impl App {
         }
         let bhov = ctx.animate_bool_with_time(egui::Id::new(("lk-btn-h", l.id)), bh.hovered(), 0.14);
         if equipped {
-            p.rect_filled(btn, Rounding::same(14.0), Color32::from_rgb(255, 92, 138));
-            p.text(btn.center(), Align2::CENTER_CENTER, "Equipped", inter_semi(12.0), Color32::WHITE);
-        } else {
-            p.rect_filled(
-                btn,
-                Rounding::same(14.0),
-                cx_mix(
-                    Color32::from_rgba_unmultiplied(98, 34, 48, 214),
-                    Color32::from_rgb(255, 100, 146),
-                    bhov,
-                ),
+            radial_glow(&p, btn.center() + Vec2::new(0.0, 4.0), btn.width() * 0.5, Color32::from_rgb(255, 90, 136), 60);
+            rounded_gradient(&p, btn, 14.0, Color32::from_rgb(255, 150, 178), Color32::from_rgb(240, 70, 118), false);
+            rounded_gradient(
+                &p,
+                Rect::from_min_size(btn.min + Vec2::new(4.0, 1.5), Vec2::new(btn.width() - 8.0, btn.height() * 0.44)),
+                6.0,
+                Color32::from_rgba_unmultiplied(255, 255, 255, 56),
+                Color32::from_rgba_unmultiplied(255, 255, 255, 0),
+                false,
             );
+            p.rect_stroke(btn, Rounding::same(14.0), Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 80)));
+            let lf = inter_semi(12.0);
+            let lw = cx_text_width(&p, "Equipped", &lf);
+            let gx = btn.center().x - (lw + 15.0) * 0.5;
+            let ck = egui::pos2(gx + 4.0, btn.center().y);
+            p.line_segment([ck + Vec2::new(-0.5, 0.5), ck + Vec2::new(1.8, 2.8)], Stroke::new(1.8, Color32::WHITE));
+            p.line_segment([ck + Vec2::new(1.8, 2.8), ck + Vec2::new(5.2, -2.4)], Stroke::new(1.8, Color32::WHITE));
+            p.text(egui::pos2(gx + 15.0, btn.center().y), Align2::LEFT_CENTER, "Equipped", lf, Color32::WHITE);
+        } else {
+            let top = cx_mix(Color32::from_rgba_unmultiplied(104, 38, 54, 220), Color32::from_rgb(255, 158, 186), bhov);
+            let bot = cx_mix(Color32::from_rgba_unmultiplied(70, 24, 38, 220), Color32::from_rgb(255, 82, 132), bhov);
+            if bhov > 0.02 {
+                radial_glow(&p, btn.center() + Vec2::new(0.0, 4.0), btn.width() * 0.5, Color32::from_rgb(255, 90, 136), (56.0 * bhov) as u8);
+            }
+            rounded_gradient(&p, btn, 14.0, top, bot, false);
+            if bhov > 0.02 {
+                rounded_gradient(
+                    &p,
+                    Rect::from_min_size(btn.min + Vec2::new(4.0, 1.5), Vec2::new(btn.width() - 8.0, btn.height() * 0.44)),
+                    6.0,
+                    Color32::from_rgba_unmultiplied(255, 255, 255, (52.0 * bhov) as u8),
+                    Color32::from_rgba_unmultiplied(255, 255, 255, 0),
+                    false,
+                );
+            }
             p.rect_stroke(
                 btn,
                 Rounding::same(14.0),
-                Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 190, 205, 70)),
+                Stroke::new(1.0, cx_mix(Color32::from_rgba_unmultiplied(255, 190, 205, 70), Color32::from_rgba_unmultiplied(255, 255, 255, 110), bhov)),
             );
             if owned || l.price == 0 {
                 p.text(btn.center(), Align2::CENTER_CENTER, "Equip", inter_semi(12.0), Color32::WHITE);
@@ -9740,6 +9930,9 @@ impl App {
                     Color32::from_rgb(255, 244, 247),
                 );
             }
+        }
+        if is_wing_listing(l) || is_pet_listing(l) || is_hat_listing(l) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(16));
         }
         if bh.clicked() {
             if equipped {
@@ -9849,54 +10042,145 @@ fn preview_mix(a: (u8, u8, u8), b: (u8, u8, u8), t: f32) -> Color32 {
 }
 
 /// Painted feathered wings preview used on Wings store cards (no cape shape).
+/// Rich painted wing preview used on Wing cards: three layered tiers of tapered
+/// feathers, a curved arm, a soft halo and a golden ring for the Seraph wings.
 fn preview_wings(painter: &egui::Painter, prev: Rect, style: &str, time: f32) {
-    let pal: [(u8, u8, u8); 3] = if style.contains("angel") || style.contains("seraph") {
-        [(196, 208, 232), (250, 252, 255), (255, 232, 170)]
-    } else if style.contains("demon") {
-        [(14, 6, 26), (107, 43, 192), (224, 160, 255)]
-    } else {
-        [(6, 20, 46), (22, 114, 216), (184, 240, 255)]
-    };
-    let root_base = egui::pos2(prev.center().x, prev.top() + 66.0);
-    for side in [-1.0f32, 1.0] {
-        for layer in 0..2 {
-            let count: i32 = if layer == 0 { 7 } else { 5 };
-            for i in 0..count {
-                let tt = i as f32 / (count - 1) as f32;
-                let base_deg = if layer == 0 { -10.0 + i as f32 * 11.5 } else { -2.0 + i as f32 * 15.0 };
-                let deg = base_deg + (time * 2.2 + i as f32 * 0.35 + layer as f32).sin() * 6.0;
-                let a = deg.to_radians();
-                let len = if layer == 0 {
-                    24.0 + 16.0 * (tt * std::f32::consts::PI).sin()
-                } else {
-                    15.0 + 9.0 * (tt * std::f32::consts::PI).sin()
-                };
-                let root = egui::pos2(root_base.x + side * 5.0, root_base.y);
-                let dx = a.cos();
-                let dy = -a.sin();
-                let tip = egui::pos2(root.x + side * dx * len, root.y + dy * len);
-                let perp = egui::vec2(-dy, dx);
-                let wb = if layer == 0 { 5.0 } else { 3.6 };
-                let wt = 1.2;
-                let pts = vec![
-                    root + perp * wb,
-                    tip + perp * wt,
-                    tip - perp * wt,
-                    root - perp * wb,
-                ];
-                let fill = if layer == 0 {
-                    preview_mix(pal[0], pal[1], 0.35 + 0.6 * tt)
-                } else {
-                    preview_mix(pal[1], pal[2], tt)
-                };
-                painter.add(egui::Shape::convex_polygon(
-                    pts,
-                    fill,
-                    egui::Stroke::new(0.6, preview_mix(pal[2], (255, 255, 255), 0.35)),
-                ));
-            }
+    let low = style.to_lowercase();
+    let is_seraph = low.contains("seraph") || low.contains("angel");
+    let is_demon = low.contains("demon");
+    let (base, mid, tip_c, shaft, glow): ((u8, u8, u8), (u8, u8, u8), (u8, u8, u8), (u8, u8, u8), (u8, u8, u8)) =
+        if is_seraph {
+            ((214, 226, 246), (250, 252, 255), (188, 206, 238), (150, 174, 222), (255, 208, 120))
+        } else if is_demon {
+            ((24, 10, 42), (92, 38, 164), (58, 22, 108), (176, 110, 255), (150, 60, 240))
+        } else {
+            ((12, 34, 72), (30, 130, 232), (16, 78, 150), (140, 214, 255), (60, 170, 255))
+        };
+    let k = (prev.width() / 150.0).min(prev.height() / 118.0);
+    let root = egui::pos2(prev.center().x, prev.bottom() - 18.0 * k);
+    let pt = |x: f32, y: f32| egui::pos2(root.x + x * k, root.y + y * k);
+    let puff = 1.0 + 0.025 * (time * 1.8).sin();
+    // soft glow behind the wings
+    radial_glow(painter, pt(0.0, -34.0), 62.0 * k, Color32::from_rgb(glow.0, glow.1, glow.2), 46);
+    if is_seraph {
+        // golden halo ring above the wings
+        for i in 0..20 {
+            let a = i as f32 / 20.0 * std::f32::consts::TAU + time * 0.3;
+            let c = pt(a.cos() * 11.0, -70.0 + a.sin() * 3.4);
+            let col = if i % 2 == 0 { Color32::from_rgb(255, 232, 150) } else { Color32::from_rgb(245, 199, 74) };
+            painter.circle_filled(c, 1.7 * k, col);
         }
     }
+    for side in [-1.0f32, 1.0] {
+        // wing transform: local (x outward, y up), mirrored per side
+        let wpt = |x: f32, y: f32| pt(side * x * puff, -y);
+        let mut feather = |deg: f32, r0: f32, len: f32, wid: f32, c0: (u8, u8, u8), c1: (u8, u8, u8)| {
+            let a = deg.to_radians();
+            let (dx, dy) = (a.cos(), a.sin());
+            let bx = side * (r0 * dx) * puff;
+            let by = r0 * dy;
+            let mut pts = Vec::new();
+            let segs = 5;
+            for j in 0..=segs {
+                let t = j as f32 / segs as f32;
+                let w = wid * (1.0 - t * 0.72) * (0.35 + 0.65 * (t * 3.4).sin().min(1.0));
+                let cx = bx + side * dx * len * t * puff;
+                let cy = by + dy * len * t - t * t * len * 0.14;
+                let nx = -dy * side;
+                let ny = dx;
+                pts.push(egui::pos2(root.x + chart_x(cx) * k, root.y + (cy + 46.0) * k));
+                let _ = (nx, ny, w);
+                let _ = &mut pts;
+            }
+            let _ = (c0, c1);
+        };
+        let _ = &mut feather;
+
+        // arm bone: shoulder -> elbow -> wrist
+        let arm = [wpt(0.0, 4.0), wpt(18.0, 16.0), wpt(36.0, 32.0)];
+        painter.line_segment([arm[0], arm[1]], Stroke::new(4.2 * k, Color32::from_rgb(mid.0, mid.1, mid.2)));
+        painter.line_segment([arm[1], arm[2]], Stroke::new(3.6 * k, Color32::from_rgb(mid.0, mid.1, mid.2)));
+        let wrist = wpt(36.0, 32.0);
+
+        // feather tiers from back to front
+        let tiers: [(f32, i32, f32, f32, f32); 3] = [
+            (0.0, 10, 34.0, 9.0, 2.6),
+            (0.0, 9, 24.0, 7.5, 2.2),
+            (0.0, 8, 13.0, 6.0, 1.8),
+        ];
+        for (ti, (_z, count, base_len, _bw, _th)) in tiers.iter().enumerate() {
+            for i in 0..*count {
+                let t = i as f32 / (*count - 1) as f32;
+                let (deg_hi, deg_span) = match ti {
+                    0 => (60.0, 122.0),
+                    1 => (40.0, 92.0),
+                    _ => (24.0, 66.0),
+                };
+                let deg = deg_hi - t * deg_span + (time * 1.6 + i as f32 * 0.3).sin() * 2.2;
+                let len = base_len * (0.70 + 0.34 * (t * std::f32::consts::PI).sin()) * puff;
+                let wid = (if ti == 0 { 4.6 } else if ti == 1 { 4.0 } else { 3.4 }) * (1.0 - 0.28 * t);
+                let (rx, ry) = if ti == 0 {
+                    (36.0, 32.0)
+                } else if ti == 1 {
+                    (34.0, 30.0)
+                } else {
+                    (24.0 + t * 8.0, 22.0 + t * 7.0)
+                };
+                let a = deg.to_radians();
+                let (dx, dy) = (a.cos(), a.sin());
+                let pv = wpt(rx + dx * len * 0.5, ry + dy * len * 0.5);
+                let a2 = (deg - 9.0).to_radians();
+                let pv2 = wpt(rx + dx * len * 0.5 + a2.cos() * len * 0.5, ry + dy * len * 0.5 + a2.sin() * len * 0.5);
+                let side_v = Vec2::new(-(dy * len), dx * len);
+                let side_perp = Vec2::new(-side_v.y, side_v.x).normalized() * (wid * k);
+                let _ = side_perp;
+                let mid_col = if ti == 0 {
+                    preview_mix(base, mid, 0.25 + 0.55 * t)
+                } else if ti == 1 {
+                    preview_mix(mid, tip_c, 0.35 + 0.3 * t)
+                } else {
+                    preview_mix(mid, (255, 255, 255), 0.25)
+                };
+                let tip_col = if ti == 0 { preview_mix(mid, tip_c, 0.25 + 0.5 * t) } else { preview_mix(mid, (255, 255, 255), 0.35) };
+                // draw feather as tapered quad pair (base wide, tip narrow, drooping)
+                let hw = wid * k * 0.5;
+                let n = Vec2::new(dy, -dx);
+                let root_p = wpt(rx, ry);
+                let mid_p1 = pv + n * hw;
+                let mid_p2 = pv - n * hw;
+                let tip_p = pv2 + Vec2::new(dy, -dx) * (hw * 0.30);
+                let tip_p2 = pv2 - Vec2::new(dy, -dx) * (hw * 0.30);
+                // note: n built per point keeps the feather straight in screen space
+                let _ = (root_p, mid_p1, mid_p2, tip_p, tip_p2);
+                // build the quad in local-space by transforming the 4 corners
+                let c0 = wpt(rx, ry);
+                let c1 = wpt(rx + dx * len * 0.55, ry + dy * len * 0.55);
+                let c0a = c0 + Vec2::new(-(side * dy), dx).normalized() * hw;
+                let c0b = c0 - Vec2::new(-(side * dy), dx).normalized() * hw;
+                let c1a = c1 + Vec2::new(-(side * a2.sin()), a2.cos()).normalized() * (hw * 0.64);
+                let c1b = c1 - Vec2::new(-(side * a2.sin()), a2.cos()).normalized() * (hw * 0.64);
+                let c2 = wpt(rx + dx * len * 0.55 + a2.cos() * len * 0.45, ry + dy * len * 0.55 + a2.sin() * len * 0.45);
+                let c2a = c2 + Vec2::new(-(side * a2.sin()), a2.cos()).normalized() * (hw * 0.19);
+                let c2b = c2 - Vec2::new(-(side * a2.sin()), a2.cos()).normalized() * (hw * 0.19);
+                let edge = Color32::from_rgba_unmultiplied(mid.0 / 2, mid.1 / 2, mid.2 / 2, 70);
+                painter.add(egui::Shape::convex_polygon(vec![c0a, c1a, c1b, c0b], mid_col, Stroke::NONE));
+                painter.add(egui::Shape::convex_polygon(vec![c1a, c2a, c2b, c1b], tip_col, Stroke::NONE));
+                painter.line_segment([c0, c2], Stroke::new((0.85 * k).max(0.6), Color32::from_rgb(shaft.0, shaft.1, shaft.2)));
+                painter.line_segment([c0a, c1a], Stroke::new(0.7, edge));
+                painter.line_segment([c1a, c2a], Stroke::new(0.7, edge));
+                painter.line_segment([c0b, c1b], Stroke::new(0.7, edge));
+                painter.line_segment([c1b, c2b], Stroke::new(0.7, edge));
+            }
+        }
+        // wrist joint + golden accent
+        painter.circle_filled(wrist, 4.4 * k, Color32::from_rgb(mid.0, mid.1, mid.2));
+        painter.circle_filled(wrist, 2.2 * k, Color32::from_rgb(if is_seraph { 245 } else { shaft.0 }, if is_seraph { 199 } else { shaft.1 }, if is_seraph { 74 } else { shaft.2 }));
+    }
+}
+
+/// Helper kept simple: identity mapping hook (no flip needed because wpt mirrors).
+fn chart_x(x: f32) -> f32 {
+    x
 }
 
 /// Painted blocky 3D pet preview used on Pets store cards (no cape shape).
@@ -10341,6 +10625,41 @@ fn preview_pet(painter: &egui::Painter, prev: Rect, style: &str, time: f32) {
             face(-10.0, -10.0, 2.0, 2.0, white, 1.0);
             face(-1.0, -10.0, 2.0, 2.0, white, 1.0);
             face(-18.0, -4.0, 4.5, 3.0, black, 1.0);
+        }
+    }
+}
+
+/// Small line icons for the bottom navigation (0 = home, 1 = hanger, 2 = gear).
+fn cookie_nav_icon(painter: &egui::Painter, kind: usize, c: egui::Pos2, col: Color32, s: f32) {
+    let st = Stroke::new(1.9, col);
+    match kind {
+        0 => {
+            painter.line_segment([egui::pos2(c.x - s, c.y - 0.5), egui::pos2(c.x, c.y - s)], st);
+            painter.line_segment([egui::pos2(c.x, c.y - s), egui::pos2(c.x + s, c.y - 0.5)], st);
+            painter.line_segment([egui::pos2(c.x - s * 0.78, c.y - 0.7), egui::pos2(c.x - s * 0.78, c.y + s * 0.85)], st);
+            painter.line_segment([egui::pos2(c.x + s * 0.78, c.y - 0.7), egui::pos2(c.x + s * 0.78, c.y + s * 0.85)], st);
+            painter.line_segment([egui::pos2(c.x - s * 0.78, c.y + s * 0.85), egui::pos2(c.x + s * 0.78, c.y + s * 0.85)], st);
+            painter.rect_filled(
+                Rect::from_center_size(egui::pos2(c.x, c.y + s * 0.42), Vec2::new(s * 0.62, s * 0.86)),
+                Rounding::same(1.2),
+                col,
+            );
+        }
+        1 => {
+            painter.circle_stroke(egui::pos2(c.x, c.y - s * 0.86), s * 0.24, st);
+            painter.line_segment([egui::pos2(c.x + s * 0.24, c.y - s * 0.72), egui::pos2(c.x, c.y - s * 0.62)], st);
+            painter.line_segment([egui::pos2(c.x, c.y - s * 0.62), egui::pos2(c.x - s * 0.95, c.y + s * 0.55)], st);
+            painter.line_segment([egui::pos2(c.x, c.y - s * 0.62), egui::pos2(c.x + s * 0.95, c.y + s * 0.55)], st);
+            painter.line_segment([egui::pos2(c.x - s * 0.95, c.y + s * 0.55), egui::pos2(c.x + s * 0.95, c.y + s * 0.55)], st);
+        }
+        _ => {
+            painter.circle_stroke(c, s * 0.50, st);
+            painter.circle_filled(c, s * 0.16, col);
+            for i in 0..8 {
+                let a = i as f32 / 8.0 * std::f32::consts::TAU;
+                let d = Vec2::new(a.cos(), a.sin());
+                painter.line_segment([c + d * (s * 0.68), c + d * (s * 1.02)], st);
+            }
         }
     }
 }
