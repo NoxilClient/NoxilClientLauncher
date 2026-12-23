@@ -2346,6 +2346,10 @@ impl App {
     }
 
     pub(super) fn cinematic_shell(&mut self, ui: &mut egui::Ui, rect: Rect) {
+        if matches!(self.page, Page::Home | Page::Looks | Page::Market | Page::Settings) {
+            self.cookie_shell(ui, rect);
+            return;
+        }
         let painter = ui.painter().with_clip_rect(rect);
         // Flat near-black workspace with the narrow icon rail on the left.
         painter.rect_filled(rect, Rounding::ZERO, SHELL_BG);
@@ -8749,6 +8753,864 @@ impl App {
                 });
                 ui.add_space(8.0);
             });
+    }
+    // ============================================================ cookie shell
+    fn cookie_name(&self) -> String {
+        self.session
+            .as_ref()
+            .map(|s| s.username.clone())
+            .filter(|n| !n.trim().is_empty())
+            .unwrap_or_else(|| {
+                if self.config.username.trim().is_empty() {
+                    "Player".to_string()
+                } else {
+                    self.config.username.clone()
+                }
+            })
+    }
+
+    /// Full-window blurred rose glass backdrop (Cookie launcher style).
+    fn cookie_backdrop(&self, ui: &mut egui::Ui, rect: Rect) {
+        let painter = ui.painter().with_clip_rect(rect);
+        let r = 26.0f32;
+        let t = self.time;
+        painter.rect_filled(rect, Rounding::same(r), Color32::from_rgb(92, 28, 44));
+        radial_glow(
+            &painter,
+            rect.center() + Vec2::new(-rect.width() * 0.04 + (t * 0.25).sin() * 16.0, -rect.height() * 0.03),
+            rect.width() * 0.66,
+            Color32::from_rgb(212, 44, 84),
+            185,
+        );
+        radial_glow(
+            &painter,
+            rect.center() + Vec2::new(rect.width() * 0.26, rect.height() * 0.10 + (t * 0.31).cos() * 12.0),
+            rect.width() * 0.36,
+            Color32::from_rgb(150, 26, 56),
+            130,
+        );
+        radial_glow(
+            &painter,
+            rect.left_bottom() + Vec2::new(rect.width() * 0.16, -rect.height() * 0.16),
+            rect.width() * 0.38,
+            Color32::from_rgb(170, 44, 74),
+            110,
+        );
+        radial_glow(
+            &painter,
+            rect.right_top() + Vec2::new(-rect.width() * 0.12, rect.height() * 0.16),
+            rect.width() * 0.34,
+            Color32::from_rgb(124, 24, 50),
+            120,
+        );
+        radial_glow(
+            &painter,
+            rect.center() + Vec2::new(0.0, rect.height() * 0.34),
+            rect.width() * 0.50,
+            Color32::from_rgb(58, 12, 24),
+            130,
+        );
+        // faint bokeh rings drifting in the glass
+        for i in 0..7 {
+            let fi = i as f32;
+            let fx = 0.08 + 0.14 * ((fi * 0.37) % 1.0) + 0.015 * (t * 0.2 + fi).sin();
+            let fy = 0.12 + 0.72 * ((fi * 0.61 + 0.17) % 1.0);
+            let p = egui::pos2(rect.left() + rect.width() * fx, rect.top() + rect.height() * fy);
+            painter.circle_stroke(
+                p,
+                9.0 + 7.0 * ((fi * 0.43 + 0.2) % 1.0),
+                Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 190, 205, 16)),
+            );
+        }
+        painter.rect_stroke(
+            rect.shrink(1.0),
+            Rounding::same(r - 1.0),
+            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 182, 200, 36)),
+        );
+    }
+
+    /// Drag strip + round minimize and close buttons in the top-right corner.
+    fn cookie_window_controls(&mut self, ui: &mut egui::Ui, rect: Rect) {
+        let painter = ui.painter().with_clip_rect(rect);
+        let ctx = ui.ctx().clone();
+        let drag = ui.interact(
+            Rect::from_min_size(rect.min, Vec2::new(rect.width() - 120.0, 64.0)),
+            egui::Id::new("cookie-drag"),
+            Sense::drag(),
+        );
+        if drag.drag_started() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+        }
+        let cy = rect.top() + 26.0;
+        let min_c = egui::pos2(rect.right() - 76.0, cy);
+        let cls_c = egui::pos2(rect.right() - 40.0, cy);
+        let mh = ui
+            .interact(Rect::from_center_size(min_c, Vec2::splat(30.0)), egui::Id::new("cookie-min"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let ch = ui
+            .interact(Rect::from_center_size(cls_c, Vec2::splat(30.0)), egui::Id::new("cookie-close"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let ma = ctx.animate_bool_with_time(egui::Id::new("cookie-min-h"), mh.hovered(), 0.12);
+        let ca = ctx.animate_bool_with_time(egui::Id::new("cookie-close-h"), ch.hovered(), 0.12);
+        if ma > 0.01 {
+            painter.circle_filled(min_c, 14.0, Color32::from_rgba_unmultiplied(255, 200, 210, (34.0 * ma) as u8));
+        }
+        if ca > 0.01 {
+            painter.circle_filled(cls_c, 14.0, Color32::from_rgba_unmultiplied(255, 200, 210, (44.0 * ca) as u8));
+        }
+        let ic = Color32::from_rgb(255, 228, 234);
+        painter.line_segment([min_c + Vec2::new(-8.0, 0.0), min_c + Vec2::new(8.0, 0.0)], Stroke::new(2.0, ic));
+        painter.line_segment([cls_c + Vec2::new(-7.0, -7.0), cls_c + Vec2::new(7.0, 7.0)], Stroke::new(2.0, ic));
+        painter.line_segment([cls_c + Vec2::new(7.0, -7.0), cls_c + Vec2::new(-7.0, 7.0)], Stroke::new(2.0, ic));
+        if mh.clicked() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+        }
+        if ch.clicked() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    pub(super) fn cookie_shell(&mut self, ui: &mut egui::Ui, rect: Rect) {
+        self.cookie_backdrop(ui, rect);
+        match self.page {
+            Page::Home => self.cookie_home(ui, rect),
+            Page::Looks | Page::Market => self.cookie_locker(ui, rect),
+            Page::Settings => self.cookie_settings(ui, rect),
+            _ => {}
+        }
+        self.cookie_window_controls(ui, rect);
+        self.cookie_nav(ui, rect);
+    }
+
+    /// Floating bottom pill navigation: Home / Locker / Settings.
+    fn cookie_nav(&mut self, ui: &mut egui::Ui, rect: Rect) {
+        let painter = ui.painter().with_clip_rect(rect);
+        let items: [(Page, &str); 3] = [
+            (Page::Home, "Home"),
+            (Page::Looks, "Locker"),
+            (Page::Settings, "Settings"),
+        ];
+        let pw = 104.0f32;
+        let gap = 4.0f32;
+        let h = 52.0f32;
+        let inner_h = h - 12.0;
+        let total = pw * 3.0 + gap * 2.0 + 16.0;
+        let bar = Rect::from_min_size(
+            egui::pos2(rect.center().x - total * 0.5, rect.bottom() - h - 22.0),
+            Vec2::new(total, h),
+        );
+        painter.rect_filled(bar, Rounding::same(h * 0.5), Color32::from_rgba_unmultiplied(76, 26, 36, 156));
+        painter.rect_stroke(
+            bar,
+            Rounding::same(h * 0.5),
+            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 190, 205, 42)),
+        );
+        let mut target: Option<Page> = None;
+        for (i, (page, label)) in items.iter().enumerate() {
+            let r = Rect::from_min_size(
+                egui::pos2(bar.left() + 8.0 + i as f32 * (pw + gap), bar.top() + 6.0),
+                Vec2::new(pw, inner_h),
+            );
+            let active = self.page == *page || (*page == Page::Looks && self.page == Page::Market);
+            let hit = ui
+                .interact(r, egui::Id::new(("cookie-nav", i)), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+            let hov = ui.ctx().animate_bool_with_time(
+                egui::Id::new(("cookie-nav-h", i)),
+                hit.hovered(),
+                0.14,
+            );
+            if active {
+                rounded_gradient(
+                    &painter,
+                    r,
+                    inner_h * 0.5,
+                    Color32::from_rgb(255, 150, 178),
+                    Color32::from_rgb(255, 82, 132),
+                    false,
+                );
+                rounded_gradient(
+                    &painter,
+                    Rect::from_min_size(r.min, Vec2::new(r.width(), r.height() * 0.5)),
+                    inner_h * 0.5,
+                    Color32::from_rgba_unmultiplied(255, 255, 255, 44),
+                    Color32::from_rgba_unmultiplied(255, 255, 255, 0),
+                    false,
+                );
+                painter.text(r.center(), Align2::CENTER_CENTER, *label, inter_semi(13.4), Color32::WHITE);
+            } else {
+                if hov > 0.01 {
+                    painter.rect_filled(
+                        r,
+                        Rounding::same(inner_h * 0.5),
+                        Color32::from_rgba_unmultiplied(255, 200, 210, (30.0 * hov) as u8),
+                    );
+                }
+                painter.text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    *label,
+                    inter_semi(13.4),
+                    cx_mix(Color32::from_rgb(255, 214, 222), Color32::WHITE, hov),
+                );
+            }
+            if hit.clicked() {
+                target = Some(*page);
+            }
+        }
+        if let Some(page) = target {
+            if self.page != page {
+                self.go(page);
+            }
+        }
+    }
+
+    /// 3D player character, equipped pet and floating name pill.
+    fn cookie_player(&mut self, ui: &egui::Ui, rect: Rect, center: egui::Pos2, size: f32) {
+        let ctx = ui.ctx().clone();
+        let painter = ui.painter().with_clip_rect(rect);
+        self.load_slots();
+        let bob = (self.time * 1.2).sin() * 2.4;
+        let feet = egui::pos2(center.x, center.y + size * 0.5) + Vec2::new(0.0, bob);
+        radial_glow(
+            &painter,
+            feet - Vec2::new(0.0, size * 0.5),
+            size * 1.0,
+            Color32::from_rgb(255, 110, 146),
+            46,
+        );
+        let pet_name = self
+            .market
+            .state
+            .as_ref()
+            .and_then(|s| {
+                let id = self.market.slot_pet?;
+                s.listings.iter().find(|l| l.id == id).map(|l| l.name.to_lowercase())
+            })
+            .unwrap_or_else(|| "kitty".to_string());
+        let pet_rect = Rect::from_center_size(
+            egui::pos2(feet.x - size * 0.36, feet.y - size * 0.19),
+            Vec2::splat(size * 0.44),
+        );
+        preview_pet(&painter, pet_rect, &pet_name, self.time);
+        cx_skin_3d(
+            &painter,
+            feet,
+            size,
+            self.skin.as_ref(),
+            self.head.as_ref(),
+            -0.30 + (self.time * 0.42).sin() * 0.28,
+            0.05,
+            self.skin_slim,
+        );
+        let name = self.cookie_name();
+        let nf = inter_semi(11.4);
+        let tw = cx_text_width(&painter, &name, &nf);
+        let pill = Rect::from_min_size(
+            egui::pos2(center.x - (tw + 46.0) * 0.5, center.y - size * 0.5 - 30.0),
+            Vec2::new(tw + 46.0, 24.0),
+        );
+        painter.rect_filled(pill, Rounding::same(12.0), Color32::from_rgba_unmultiplied(44, 15, 24, 190));
+        painter.rect_stroke(
+            pill,
+            Rounding::same(12.0),
+            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 180, 198, 46)),
+        );
+        painter.text(
+            egui::pos2(pill.left() + 13.0, pill.center().y),
+            Align2::LEFT_CENTER,
+            &name,
+            nf,
+            Color32::from_rgb(255, 244, 247),
+        );
+        market_coin(&painter, egui::pos2(pill.right() - 14.0, pill.center().y), 5.5);
+        ctx.request_repaint_after(std::time::Duration::from_millis(33));
+    }
+
+    /// Home: centered pink title, big pink Launch pill, Java/Bedrock arrows and the player.
+    fn cookie_home(&mut self, ui: &mut egui::Ui, rect: Rect) {
+        let ctx = ui.ctx().clone();
+        self.ensure_home_art(&ctx);
+        let painter = ui.painter().with_clip_rect(rect);
+        let enter = cx_ease(self.page_enter.clamp(0.0, 1.0));
+        let slide = (1.0 - enter) * 16.0;
+        let ready = self.time > 0.8;
+        let center_x = rect.center().x - rect.width() * 0.07;
+        let name = self.cookie_name();
+
+        // big pink title with soft dark shadow
+        let title_font = inter_bold(52.0);
+        let ty = rect.center().y - 122.0 + slide;
+        painter.text(
+            egui::pos2(center_x + 1.0, ty + 3.0),
+            Align2::CENTER_CENTER,
+            &name,
+            title_font.clone(),
+            Color32::from_rgba_unmultiplied(60, 10, 24, 140),
+        );
+        painter.text(
+            egui::pos2(center_x, ty),
+            Align2::CENTER_CENTER,
+            &name,
+            title_font,
+            Color32::from_rgb(255, 130, 162),
+        );
+
+        // ---- Launch pill ----
+        let running = self.game_alive();
+        let launching = self.launching.load(std::sync::atomic::Ordering::Relaxed);
+        let bw = 300.0f32;
+        let bh = 74.0f32;
+        let launch = Rect::from_min_size(
+            egui::pos2(center_x - bw * 0.5, rect.center().y - 44.0 + slide),
+            Vec2::new(bw, bh),
+        );
+        let hit = ui
+            .interact(launch, egui::Id::new("cookie-launch"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let hover = ctx.animate_bool_with_time(egui::Id::new("cookie-launch-h"), hit.hovered(), 0.16);
+        let pressed = hit.is_pointer_button_down_on();
+        let br = launch.translate(Vec2::new(0.0, if pressed { 2.5 } else { -1.0 * hover }));
+        radial_glow(
+            &painter,
+            br.center() + Vec2::new(0.0, 14.0),
+            bw * 0.62,
+            if running {
+                Color32::from_rgb(220, 50, 60)
+            } else {
+                Color32::from_rgb(255, 86, 132)
+            },
+            (86.0 + 30.0 * hover) as u8,
+        );
+        let (tc, bc) = if running {
+            (
+                cx_mix(Color32::from_rgb(250, 96, 104), Color32::from_rgb(255, 126, 132), hover),
+                cx_mix(Color32::from_rgb(204, 48, 60), Color32::from_rgb(230, 66, 78), hover),
+            )
+        } else {
+            (
+                cx_mix(Color32::from_rgb(255, 156, 182), Color32::from_rgb(255, 176, 198), hover),
+                cx_mix(Color32::from_rgb(255, 74, 128), Color32::from_rgb(255, 92, 140), hover),
+            )
+        };
+        rounded_gradient(&painter, br, bh * 0.5, tc, bc, false);
+        rounded_gradient(
+            &painter,
+            Rect::from_min_size(br.min + Vec2::new(6.0, 3.0), Vec2::new(br.width() - 12.0, br.height() * 0.46)),
+            bh * 0.42,
+            Color32::from_rgba_unmultiplied(255, 255, 255, 64),
+            Color32::from_rgba_unmultiplied(255, 255, 255, 0),
+            false,
+        );
+        painter.rect_stroke(
+            br,
+            Rounding::same(bh * 0.5),
+            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 64)),
+        );
+        let label = if running {
+            "Stop"
+        } else if launching {
+            "Launching…"
+        } else {
+            "Launch"
+        };
+        painter.text(br.center(), Align2::CENTER_CENTER, label, inter_semi(24.0), Color32::WHITE);
+        if hit.clicked() && ready && !launching {
+            if running {
+                self.stop_game();
+            } else if self.edition == 1 {
+                self.start_bedrock("Bedrock");
+            } else {
+                self.play();
+            }
+        }
+        if ready && !launching && ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
+            if running {
+                self.stop_game();
+            } else if self.edition == 0 {
+                self.play();
+            }
+        }
+
+        // ---- Java / Bedrock edition pill with arrows ----
+        let eh = 40.0f32;
+        let ew = 240.0f32;
+        let ed = Rect::from_min_size(
+            egui::pos2(center_x - ew * 0.5, launch.bottom() + 22.0),
+            Vec2::new(ew, eh),
+        );
+        let ed_l = Rect::from_min_size(ed.min, Vec2::new(46.0, eh));
+        let ed_r = Rect::from_min_size(egui::pos2(ed.right() - 46.0, ed.top()), Vec2::new(46.0, eh));
+        let ed_lh = ui.interact(ed_l, egui::Id::new("cookie-ed-left"), Sense::click());
+        let ed_rh = ui.interact(ed_r, egui::Id::new("cookie-ed-right"), Sense::click());
+        if ed_lh.hovered() || ed_rh.hovered() {
+            ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        let edl = ctx.animate_bool_with_time(egui::Id::new("cookie-ed-left-h"), ed_lh.hovered(), 0.14);
+        let edr = ctx.animate_bool_with_time(egui::Id::new("cookie-ed-right-h"), ed_rh.hovered(), 0.14);
+        painter.rect_filled(ed, Rounding::same(eh * 0.5), Color32::from_rgba_unmultiplied(72, 24, 36, 162));
+        painter.rect_stroke(
+            ed,
+            Rounding::same(eh * 0.5),
+            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 190, 205, 46)),
+        );
+        let base_c = Color32::from_rgb(255, 214, 222);
+        let lc = cx_mix(base_c, Color32::WHITE, edl);
+        let lx = ed_l.center().x + if edl > 0.5 { -2.0 } else { 0.0 };
+        let ly = ed_l.center().y;
+        painter.line_segment([egui::pos2(lx + 3.5, ly - 6.0), egui::pos2(lx - 3.5, ly)], Stroke::new(2.0, lc));
+        painter.line_segment([egui::pos2(lx - 3.5, ly), egui::pos2(lx + 3.5, ly + 6.0)], Stroke::new(2.0, lc));
+        let rc = cx_mix(base_c, Color32::WHITE, edr);
+        let rx = ed_r.center().x + if edr > 0.5 { 2.0 } else { 0.0 };
+        let ry = ed_r.center().y;
+        painter.line_segment([egui::pos2(rx - 3.5, ry - 6.0), egui::pos2(rx + 3.5, ry)], Stroke::new(2.0, rc));
+        painter.line_segment([egui::pos2(rx + 3.5, ry), egui::pos2(rx - 3.5, ry + 6.0)], Stroke::new(2.0, rc));
+        let ed_label = if self.edition == 1 { "Bedrock" } else { "Java" };
+        painter.text(
+            ed.center(),
+            Align2::CENTER_CENTER,
+            ed_label,
+            inter_semi(13.4),
+            Color32::from_rgb(255, 236, 240),
+        );
+        if ed_lh.clicked() || ed_rh.clicked() {
+            self.edition = if self.edition == 1 { 0 } else { 1 };
+            self.version_menu = false;
+        }
+
+        // ---- character + pet on the right ----
+        let px = (rect.left() + rect.width() * 0.77).min(rect.right() - 150.0);
+        let size = (rect.height() * 0.36).clamp(190.0, 270.0);
+        self.cookie_player(ui, rect, egui::pos2(px, rect.center().y - 12.0), size);
+    }
+
+    /// Locker / Marketplace: title, pill tabs, doorway pill and a grid of cosmetic cards.
+    fn cookie_locker(&mut self, ui: &mut egui::Ui, rect: Rect) {
+        let ctx = ui.ctx().clone();
+        self.load_slots();
+        let painter = ui.painter().with_clip_rect(rect);
+        let left = rect.left() + 56.0;
+        let right = rect.right() - 56.0;
+        let top = rect.top() + 44.0;
+        let market_page = self.page == Page::Market;
+        let tf = inter_bold(27.0);
+        if market_page {
+            painter.text(
+                egui::pos2(left, top + 14.0),
+                Align2::LEFT_CENTER,
+                "Marketplace",
+                tf,
+                Color32::from_rgb(255, 132, 164),
+            );
+        } else {
+            painter.text(
+                egui::pos2(left, top + 14.0),
+                Align2::LEFT_CENTER,
+                "Your",
+                tf.clone(),
+                Color32::from_rgb(255, 244, 247),
+            );
+            let yw = cx_text_width(&painter, "Your ", &tf);
+            painter.text(
+                egui::pos2(left + yw, top + 14.0),
+                Align2::LEFT_CENTER,
+                "Locker",
+                tf,
+                Color32::from_rgb(255, 132, 164),
+            );
+        }
+
+        // tabs (Cloaks / Wings / Hats / Pets)
+        let tabs = ["Cloaks", "Wings", "Hats", "Pets"];
+        let active = (self.looks_tab as usize).min(3);
+        let mut tab_click: Option<u8> = None;
+        if !market_page {
+            let mut tx = left + 236.0;
+            for (i, label) in tabs.iter().enumerate() {
+                let tw = 78.0f32;
+                let th = 32.0f32;
+                let r = Rect::from_min_size(egui::pos2(tx, top), Vec2::new(tw, th));
+                let sel = i == active;
+                let hit = ui
+                    .interact(r, egui::Id::new(("locker-tab", i)), Sense::click())
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+                let hov = ctx.animate_bool_with_time(egui::Id::new(("locker-tab-h", i)), hit.hovered(), 0.14);
+                if sel {
+                    rounded_gradient(
+                        &painter,
+                        r,
+                        th * 0.5,
+                        Color32::from_rgb(255, 150, 178),
+                        Color32::from_rgb(255, 82, 132),
+                        false,
+                    );
+                    painter.text(r.center(), Align2::CENTER_CENTER, *label, inter_semi(12.6), Color32::WHITE);
+                } else {
+                    painter.rect_filled(
+                        r,
+                        Rounding::same(th * 0.5),
+                        Color32::from_rgba_unmultiplied(72, 24, 36, if hov > 0.3 { 200 } else { 150 }),
+                    );
+                    painter.text(
+                        r.center(),
+                        Align2::CENTER_CENTER,
+                        *label,
+                        inter_semi(12.6),
+                        cx_mix(Color32::from_rgb(255, 214, 222), Color32::WHITE, hov),
+                    );
+                }
+                if hit.clicked() && !sel {
+                    tab_click = Some(i as u8);
+                }
+                tx += tw + 6.0;
+            }
+        }
+        // marketplace / locker doorway pill
+        let mb = Rect::from_min_size(egui::pos2(right - 128.0, top + 2.0), Vec2::new(128.0, 28.0));
+        let mb_hit = ui
+            .interact(mb, egui::Id::new("locker-market"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let mb_h = ctx.animate_bool_with_time(egui::Id::new("locker-market-h"), mb_hit.hovered(), 0.14);
+        painter.rect_filled(
+            mb,
+            Rounding::same(14.0),
+            Color32::from_rgba_unmultiplied(92, 32, 46, if mb_h > 0.3 { 232 } else { 172 }),
+        );
+        painter.rect_stroke(
+            mb,
+            Rounding::same(14.0),
+            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 190, 205, 70)),
+        );
+        let mb_label = if market_page { "Locker" } else { "Marketplace" };
+        painter.text(
+            mb.center(),
+            Align2::CENTER_CENTER,
+            mb_label,
+            inter_semi(12.0),
+            Color32::from_rgb(255, 236, 240),
+        );
+        let go_market = mb_hit.clicked();
+        if let Some(t) = tab_click {
+            self.looks_tab = t;
+        }
+
+        // listings
+        let uuid = market::clean_uuid(&self.friends.my_uuid);
+        let state = self.market.state.clone();
+        let coins = state.as_ref().map(|s| s.coins).unwrap_or(0);
+        let owned_ids: Vec<u64> = state.as_ref().map(|s| s.owned.clone()).unwrap_or_default();
+        let all: Vec<market::Listing> = state
+            .as_ref()
+            .map(|s| s.listings.clone())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|l| l.id != 30 && l.id != 51)
+            .collect();
+        let items: Vec<market::Listing> = if market_page {
+            all.into_iter().filter(|l| !is_store_listing(l)).collect()
+        } else {
+            match active {
+                0 => all
+                    .into_iter()
+                    .filter(|l| is_store_listing(l) && !is_wing_listing(l) && !is_pet_listing(l) && !is_hat_listing(l))
+                    .collect(),
+                1 => all.into_iter().filter(|l| is_wing_listing(l) && is_store_listing(l)).collect(),
+                2 => all.into_iter().filter(|l| is_hat_listing(l)).collect(),
+                _ => all.into_iter().filter(|l| is_pet_listing(l) && is_store_listing(l)).collect(),
+            }
+        };
+        let cp = format!("{} coins", fmt_store_num(coins));
+        painter.text(
+            egui::pos2(right - 2.0, top + 48.0),
+            Align2::RIGHT_CENTER,
+            &cp,
+            inter_med(11.4),
+            Color32::from_rgb(255, 214, 150),
+        );
+
+        let content = Rect::from_min_max(egui::pos2(left, top + 58.0), egui::pos2(right, rect.bottom() - 96.0));
+        let loading = state.is_none();
+        let mut acts: Vec<MarketAct> = Vec::new();
+        let active_u = active;
+        ui.scope_builder(egui::UiBuilder::new().max_rect(content), |ui| {
+            ui.set_clip_rect(content);
+            ui.set_width(content.width());
+            egui::ScrollArea::vertical()
+                .id_salt(("cookie-locker", market_page, active_u))
+                .max_height(content.height().max(100.0))
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.set_width(content.width());
+                    ui.spacing_mut().item_spacing = Vec2::new(12.0, 12.0);
+                    if loading {
+                        ui.label(
+                            RichText::new("Loading the Locker…")
+                                .size(12.0)
+                                .color(Color32::from_rgb(255, 214, 222)),
+                        );
+                    } else if items.is_empty() {
+                        ui.label(
+                            RichText::new("Nothing here yet.")
+                                .size(12.0)
+                                .color(Color32::from_rgb(255, 214, 222)),
+                        );
+                    }
+                    let cols = 4usize;
+                    let gap = 12.0f32;
+                    let cw = ((content.width() - gap * (cols as f32 - 1.0)) / cols as f32).floor().max(120.0);
+                    let ch = 196.0f32;
+                    for row_items in items.chunks(cols) {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing = Vec2::new(gap, 0.0);
+                            for l in row_items {
+                                let (card, _) = ui.allocate_exact_size(Vec2::new(cw, ch), Sense::hover());
+                                self.cookie_locker_card(ui, &ctx, card, l, &uuid, &owned_ids, coins, &mut acts);
+                            }
+                        });
+                    }
+                });
+        });
+
+        for act in acts {
+            match act {
+                MarketAct::Buy(id) => {
+                    if !self.market.busy && !uuid.is_empty() {
+                        let png = state
+                            .as_ref()
+                            .and_then(|s| s.listings.iter().find(|l| l.id == id))
+                            .and_then(|l| market::b64_decode(&l.png));
+                        self.market.busy = true;
+                        market::spawn_buy(self.market.tx.clone(), uuid.clone(), id, png);
+                    }
+                }
+                MarketAct::Equip(id) => {
+                    if !uuid.is_empty() {
+                        if let Some(listing) = state
+                            .as_ref()
+                            .and_then(|s| s.listings.iter().find(|l| l.id == id))
+                            .cloned()
+                        {
+                            if let Some(bytes) = market::b64_decode(&listing.png) {
+                                self.equip_local(&listing, &bytes);
+                                market::spawn_equip(self.market.tx.clone(), uuid.clone(), id, Some(bytes));
+                            }
+                        }
+                    }
+                }
+                MarketAct::Unequip(id) => {
+                    if !uuid.is_empty() {
+                        self.unequip_local(id);
+                        market::spawn_equip(self.market.tx.clone(), uuid.clone(), 0, None);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if go_market {
+            if market_page {
+                self.go(Page::Looks);
+            } else {
+                self.go(Page::Market);
+            }
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn cookie_locker_card(
+        &mut self,
+        ui: &mut egui::Ui,
+        ctx: &egui::Context,
+        rect: Rect,
+        l: &market::Listing,
+        uuid: &str,
+        owned_ids: &[u64],
+        coins: u64,
+        acts: &mut Vec<MarketAct>,
+    ) {
+        let hovered = ui.rect_contains_pointer(rect);
+        let hov = ctx.animate_bool_with_time(egui::Id::new(("lk-card-h", l.id)), hovered, 0.14);
+        let card = rect.translate(Vec2::new(0.0, -2.0 * hov));
+        let p = ui.painter().with_clip_rect(rect.expand(6.0));
+        p.rect_filled(
+            card,
+            Rounding::same(18.0),
+            cx_mix(
+                Color32::from_rgba_unmultiplied(58, 22, 34, 214),
+                Color32::from_rgba_unmultiplied(86, 32, 48, 232),
+                hov,
+            ),
+        );
+        p.rect_stroke(
+            card,
+            Rounding::same(18.0),
+            Stroke::new(
+                1.0,
+                cx_mix(
+                    Color32::from_rgba_unmultiplied(255, 190, 205, 34),
+                    Color32::from_rgba_unmultiplied(255, 176, 198, 130),
+                    hov,
+                ),
+            ),
+        );
+        // preview panel
+        let prev = Rect::from_min_size(card.min + Vec2::new(10.0, 10.0), Vec2::new(card.width() - 20.0, 112.0));
+        p.rect_filled(prev, Rounding::same(12.0), Color32::from_rgb(30, 10, 16));
+        radial_glow(
+            &p,
+            prev.center(),
+            prev.width() * 0.55,
+            Color32::from_rgb(255, 92, 138),
+            (30.0 + 16.0 * hov) as u8,
+        );
+        let pp = p.with_clip_rect(prev);
+        let lp = prev.shrink(4.0);
+        let name_l = l.name.to_lowercase();
+        if let Some((tex, uv)) = self.market.listing_anim(ctx, l, self.time) {
+            let h = lp.height();
+            let w = (h * 0.625).min(lp.width());
+            pp.image(tex.id(), Rect::from_center_size(lp.center(), Vec2::new(w, h)), uv, Color32::WHITE);
+            ctx.request_repaint_after(std::time::Duration::from_millis(60));
+        } else if let Some(tex) = self.market.listing_texture(ctx, l) {
+            if is_wing_listing(l) || is_pet_listing(l) || is_hat_listing(l) {
+                // 320x256 poster: keep the whole drawing inside the panel
+                let pw = lp.width();
+                let ph = pw * 0.8;
+                let r2 = Rect::from_center_size(lp.center(), Vec2::new(pw.min(lp.height() / 0.8), ph.min(lp.height())));
+                pp.image(tex.id(), r2, uv_full(), Color32::WHITE);
+            } else {
+                let h = lp.height();
+                let w = (h * 0.625).min(lp.width());
+                pp.image(
+                    tex.id(),
+                    Rect::from_center_size(lp.center(), Vec2::new(w, h)),
+                    Rect::from_min_max(egui::pos2(0.5, 0.0), egui::pos2(1.0, 1.0)),
+                    Color32::WHITE,
+                );
+            }
+        }
+        // name
+        let nf = inter_semi(12.6);
+        let ncol = if name_l.contains("kitty")
+            || name_l.contains("santa")
+            || name_l.contains("present")
+            || name_l.contains("witch")
+        {
+            Color32::from_rgb(255, 150, 180)
+        } else if name_l.contains("kitsu") {
+            Color32::from_rgb(255, 178, 96)
+        } else {
+            Color32::from_rgb(255, 244, 247)
+        };
+        p.text(
+            egui::pos2(card.center().x, prev.bottom() + 15.0),
+            Align2::CENTER_CENTER,
+            cx_truncate(&p, &l.name, &nf, card.width() - 22.0),
+            nf,
+            ncol,
+        );
+        // action button
+        let owned = owned_ids.contains(&l.id) || market::clean_uuid(&l.author_uuid) == uuid;
+        let equipped = self.slot_equipped(l);
+        let btn = Rect::from_min_size(
+            egui::pos2(card.left() + 12.0, card.bottom() - 42.0),
+            Vec2::new(card.width() - 24.0, 28.0),
+        );
+        let bh = ui.interact(btn, egui::Id::new(("lk-btn", l.id)), Sense::click());
+        if bh.hovered() {
+            ctx.set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        let bhov = ctx.animate_bool_with_time(egui::Id::new(("lk-btn-h", l.id)), bh.hovered(), 0.14);
+        if equipped {
+            p.rect_filled(btn, Rounding::same(14.0), Color32::from_rgb(255, 92, 138));
+            p.text(btn.center(), Align2::CENTER_CENTER, "Equipped", inter_semi(12.0), Color32::WHITE);
+        } else {
+            p.rect_filled(
+                btn,
+                Rounding::same(14.0),
+                cx_mix(
+                    Color32::from_rgba_unmultiplied(98, 34, 48, 214),
+                    Color32::from_rgb(255, 100, 146),
+                    bhov,
+                ),
+            );
+            p.rect_stroke(
+                btn,
+                Rounding::same(14.0),
+                Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 190, 205, 70)),
+            );
+            if owned || l.price == 0 {
+                p.text(btn.center(), Align2::CENTER_CENTER, "Equip", inter_semi(12.0), Color32::WHITE);
+            } else {
+                let pf = inter_semi(11.8);
+                let ptxt = fmt_store_num(l.price as u64);
+                let tw = cx_text_width(&p, &ptxt, &pf);
+                let group = 24.0 + 5.0 + tw;
+                let gx = btn.center().x - group * 0.5;
+                market_coin(&p, egui::pos2(gx + 9.0, btn.center().y), 6.5);
+                p.text(
+                    egui::pos2(gx + 22.0, btn.center().y),
+                    Align2::LEFT_CENTER,
+                    &ptxt,
+                    pf,
+                    Color32::from_rgb(255, 244, 247),
+                );
+            }
+        }
+        if bh.clicked() {
+            if equipped {
+                acts.push(MarketAct::Unequip(l.id));
+            } else if owned || l.price == 0 {
+                acts.push(MarketAct::Equip(l.id));
+            } else if coins >= l.price as u64 {
+                acts.push(MarketAct::Buy(l.id));
+            }
+        }
+    }
+
+    /// Settings: centered "Your Settings" title above a frosted glass panel.
+    fn cookie_settings(&mut self, ui: &mut egui::Ui, rect: Rect) {
+        let painter = ui.painter().with_clip_rect(rect);
+        let enter = cx_ease(self.page_enter.clamp(0.0, 1.0));
+        let tf = inter_bold(26.0);
+        let title = "Your Settings";
+        let tw = cx_text_width(&painter, title, &tf);
+        let tx = rect.center().x - tw * 0.5;
+        let ty = rect.top() + 44.0;
+        painter.text(
+            egui::pos2(tx, ty),
+            Align2::LEFT_CENTER,
+            "Your",
+            tf.clone(),
+            Color32::from_rgb(255, 244, 247),
+        );
+        let yw = cx_text_width(&painter, "Your ", &tf);
+        painter.text(
+            egui::pos2(tx + yw, ty),
+            Align2::LEFT_CENTER,
+            "Settings",
+            tf,
+            Color32::from_rgb(255, 132, 164),
+        );
+        let panel_w = (rect.width() * 0.72).clamp(720.0, 900.0).min(rect.width() - 120.0);
+        let panel_h = (rect.height() * 0.64).min(rect.height() - 170.0);
+        let panel = Rect::from_center_size(
+            egui::pos2(rect.center().x, ty + 60.0 + panel_h * 0.5),
+            Vec2::new(panel_w, panel_h),
+        );
+        painter.rect_filled(panel, Rounding::same(20.0), Color32::from_rgba_unmultiplied(48, 16, 26, 172));
+        painter.rect_stroke(
+            panel,
+            Rounding::same(20.0),
+            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 190, 205, 36)),
+        );
+        let inner = panel
+            .shrink2(Vec2::new(18.0, 16.0))
+            .translate(Vec2::new(0.0, (1.0 - enter) * 12.0));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+            ui.set_clip_rect(inner);
+            ui.set_width(inner.width());
+            self.glossy_settings(ui);
+        });
     }
 }
 
