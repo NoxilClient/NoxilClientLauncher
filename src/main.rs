@@ -332,6 +332,45 @@ fn rounded_gradient(
     painter.add(egui::Shape::mesh(mesh));
 }
 
+/// Three-stop vertical gradient inside a rounded rect (top -> mid -> bottom).
+fn rounded_gradient3(
+    painter: &egui::Painter,
+    rect: Rect,
+    radius: f32,
+    top: Color32,
+    mid: Color32,
+    bot: Color32,
+) {
+    let points = rounded_perimeter(rect, radius);
+    let color_at = |t: f32| -> Color32 {
+        if t < 0.5 {
+            lerp_color(top, mid, t * 2.0)
+        } else {
+            lerp_color(mid, bot, (t - 0.5) * 2.0)
+        }
+    };
+    let mut mesh = egui::Mesh::default();
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: rect.center(),
+        uv: egui::epaint::WHITE_UV,
+        color: mid,
+    });
+    for point in &points {
+        let t = ((point.y - rect.top()) / rect.height()).clamp(0.0, 1.0);
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos: *point,
+            uv: egui::epaint::WHITE_UV,
+            color: color_at(t),
+        });
+    }
+    let count = points.len() as u32;
+    for index in 0..count {
+        let next = (index + 1) % count;
+        mesh.add_triangle(0, index + 1, next + 1);
+    }
+    painter.add(egui::Shape::mesh(mesh));
+}
+
 /// A title set one glyph at a time so the display face can use the slightly
 /// tighter tracking the cinematic layout asks for.
 fn paint_display_text(
@@ -379,7 +418,7 @@ fn radial_glow(
 ) {
     let mut mesh = egui::Mesh::default();
     mesh.colored_vertex(center, alpha(color, opacity));
-    let steps = 24u32;
+    let steps = 64u32;
     for i in 0..steps {
         let angle = i as f32 / steps as f32 * std::f32::consts::TAU;
         let p = center + Vec2::new(angle.cos(), angle.sin()) * radius;
@@ -3539,6 +3578,8 @@ struct App {
     skin_anim: f32,
     /// Smoothed look direction of the 3D character, -1..1 per axis, driven by the pointer.
     skin_yaw: f32,
+    /// Rotation of the Cookie-home character, changed by dragging it.
+    cookie_yaw: f32,
     skin_pitch: f32,
     greeting_index: usize,
     greeting_timer: f32,
@@ -4091,6 +4132,7 @@ impl App {
             skin: None,
             skin_pixels: None,
             skin_slim: false,
+            cookie_yaw: 0.32,
             skin_legacy: false,
             skin_anim: 0.0,
             skin_yaw: 0.0,

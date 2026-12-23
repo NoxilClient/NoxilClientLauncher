@@ -8769,64 +8769,167 @@ impl App {
             })
     }
 
-    /// Full-window blurred rose glass backdrop (Cookie launcher style).
+    /// Full-window animated rose glass backdrop: a per-vertex gradient mesh
+    /// (smooth, never banded) with soft glows that drift slowly over time.
     fn cookie_backdrop(&self, ui: &mut egui::Ui, rect: Rect) {
         let painter = ui.painter().with_clip_rect(rect);
         let r = 26.0f32;
         let t = self.time;
-        painter.rect_filled(rect, Rounding::same(r), Color32::from_rgb(92, 28, 44));
-        radial_glow(
-            &painter,
-            rect.center() + Vec2::new(-rect.width() * 0.04 + (t * 0.25).sin() * 16.0, -rect.height() * 0.03),
-            rect.width() * 0.66,
-            Color32::from_rgb(212, 44, 84),
-            185,
-        );
-        radial_glow(
-            &painter,
-            rect.center() + Vec2::new(rect.width() * 0.26, rect.height() * 0.10 + (t * 0.31).cos() * 12.0),
-            rect.width() * 0.36,
-            Color32::from_rgb(150, 26, 56),
-            130,
-        );
-        radial_glow(
-            &painter,
-            rect.left_bottom() + Vec2::new(rect.width() * 0.16, -rect.height() * 0.16),
-            rect.width() * 0.38,
-            Color32::from_rgb(170, 44, 74),
-            110,
-        );
-        radial_glow(
-            &painter,
-            rect.right_top() + Vec2::new(-rect.width() * 0.12, rect.height() * 0.16),
-            rect.width() * 0.34,
-            Color32::from_rgb(124, 24, 50),
-            120,
-        );
-        radial_glow(
-            &painter,
-            rect.center() + Vec2::new(0.0, rect.height() * 0.34),
-            rect.width() * 0.50,
-            Color32::from_rgb(58, 12, 24),
-            130,
-        );
-        // faint bokeh rings drifting in the glass
-        for i in 0..7 {
-            let fi = i as f32;
-            let fx = 0.08 + 0.14 * ((fi * 0.37) % 1.0) + 0.015 * (t * 0.2 + fi).sin();
-            let fy = 0.12 + 0.72 * ((fi * 0.61 + 0.17) % 1.0);
-            let p = egui::pos2(rect.left() + rect.width() * fx, rect.top() + rect.height() * fy);
-            painter.circle_stroke(
-                p,
-                9.0 + 7.0 * ((fi * 0.43 + 0.2) % 1.0),
-                Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 190, 205, 16)),
-            );
+        let w = rect.width();
+        let h = rect.height();
+        let l = rect.left();
+        let tp = rect.top();
+        let cx = rect.center().x;
+        let cy = rect.center().y;
+        let br = rect.right();
+        let bt = rect.bottom();
+
+        // drifting glow sources: (x, y, radius, rgb, strength)
+        let glows: [(f32, f32, f32, (f32, f32, f32), f32); 7] = [
+            (
+                cx - w * 0.06 + (t * 0.23).sin() * w * 0.045,
+                cy - h * 0.05 + (t * 0.19).cos() * h * 0.055,
+                w * 0.60,
+                (242.0, 74.0, 116.0),
+                0.92,
+            ),
+            (
+                l + w * (0.16 + 0.055 * (t * 0.27).sin()),
+                bt - h * (0.20 + 0.055 * (t * 0.21).cos()),
+                w * 0.42,
+                (255.0, 142.0, 140.0),
+                0.60,
+            ),
+            (
+                br - w * (0.16 + 0.045 * (t * 0.17 + 1.0).sin()),
+                tp + h * (0.36 + 0.055 * (t * 0.25).cos()),
+                w * 0.44,
+                (182.0, 46.0, 128.0),
+                0.72,
+            ),
+            (
+                l + w * (0.22 + 0.05 * (t * 0.20 + 2.0).cos()),
+                tp + h * (0.12 + 0.035 * (t * 0.31).sin()),
+                w * 0.32,
+                (255.0, 176.0, 196.0),
+                0.40,
+            ),
+            (
+                br - w * (0.10 + 0.04 * (t * 0.24).sin()),
+                bt - h * (0.12 + 0.04 * (t * 0.18).cos()),
+                w * 0.28,
+                (255.0, 150.0, 122.0),
+                0.34,
+            ),
+            (
+                cx + (t * 0.14).sin() * w * 0.03,
+                bt + h * 0.03,
+                w * 0.58,
+                (22.0, 4.0, 12.0),
+                0.72,
+            ),
+            (
+                cx + (t * 0.11).cos() * w * 0.04,
+                tp - h * 0.04,
+                w * 0.50,
+                (30.0, 6.0, 16.0),
+                0.55,
+            ),
+        ];
+
+        let nx = 58usize;
+        let ny = 40usize;
+        let mut mesh = egui::Mesh::default();
+        for iy in 0..=ny {
+            let fy = iy as f32 / ny as f32;
+            for ix in 0..=nx {
+                let fx = ix as f32 / nx as f32;
+                // project the sample into the rounded window shape so the
+                // mesh silhouette is exactly the rounded glass
+                let sx0 = l + fx * w;
+                let sy0 = tp + fy * h;
+                let qx = sx0.clamp(l + r, br - r);
+                let qy = sy0.clamp(tp + r, bt - r);
+                let dx = sx0 - qx;
+                let dy = sy0 - qy;
+                let dist = (dx * dx + dy * dy).sqrt();
+                let p = if dist > r {
+                    egui::pos2(qx + dx / dist * r, qy + dy / dist * r)
+                } else {
+                    egui::pos2(sx0, sy0)
+                };
+                // base vertical gradient (warm plum -> deep wine)
+                let g = ((p.y - tp) / h).clamp(0.0, 1.0);
+                let mut c = [
+                    104.0 + (38.0 - 104.0) * g,
+                    26.0 + (8.0 - 26.0) * g,
+                    50.0 + (22.0 - 50.0) * g,
+                ];
+                for (gx, gy, gr, gc, gs) in glows.iter() {
+                    let dd = ((p.x - gx) * (p.x - gx) + (p.y - gy) * (p.y - gy)).sqrt() / *gr;
+                    if dd >= 1.0 {
+                        continue;
+                    }
+                    let q = 1.0 - dd;
+                    let f = q * q * (3.0 - 2.0 * q) * gs;
+                    c[0] += (gc.0 - c[0]) * f;
+                    c[1] += (gc.1 - c[1]) * f;
+                    c[2] += (gc.2 - c[2]) * f;
+                }
+                let color = Color32::from_rgb(
+                    c[0].clamp(0.0, 255.0) as u8,
+                    c[1].clamp(0.0, 255.0) as u8,
+                    c[2].clamp(0.0, 255.0) as u8,
+                );
+                mesh.colored_vertex(p, color);
+            }
         }
-        painter.rect_stroke(
-            rect.shrink(1.0),
-            Rounding::same(r - 1.0),
-            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 182, 200, 36)),
+        let row = nx + 1;
+        for iy in 0..ny {
+            for ix in 0..nx {
+                let i0 = (iy * row + ix) as u32;
+                let i1 = i0 + 1;
+                let i2 = i0 + row as u32;
+                let i3 = i2 + 1;
+                mesh.add_triangle(i0, i1, i2);
+                mesh.add_triangle(i1, i3, i2);
+            }
+        }
+        painter.add(egui::Shape::mesh(mesh));
+
+        // soft floating light dots drifting upward
+        for i in 0..9 {
+            let fi = i as f32;
+            let speed = 0.020 + 0.012 * ((fi * 0.31) % 1.0);
+            let prog = (fi * 0.137 + 0.11 + t * speed) % 1.0;
+            let fx = 0.10 + 0.80 * ((fi * 0.618 + 0.23) % 1.0) + 0.02 * (t * 0.5 + fi).sin();
+            let p = egui::pos2(l + w * fx, bt - h * (0.08 + 0.80 * prog));
+            let fade = (prog * 6.0).min(1.0) * ((1.0 - prog) * 4.0).min(1.0);
+            let rad = 5.0 + 6.0 * ((fi * 0.43 + 0.15) % 1.0);
+            radial_glow(&painter, p, rad * 2.6, Color32::from_rgb(255, 196, 212), (26.0 * fade) as u8);
+            painter.circle_filled(p, rad * 0.42, Color32::from_rgba_unmultiplied(255, 226, 234, (72.0 * fade) as u8));
+        }
+
+        // glass edge: crisp rim + soft top sheen
+        rounded_gradient(
+            &painter,
+            Rect::from_min_size(egui::pos2(rect.left() + 2.0, rect.top() + 2.0), Vec2::new(w - 4.0, h * 0.30)),
+            r,
+            Color32::from_rgba_unmultiplied(255, 240, 244, 26),
+            Color32::from_rgba_unmultiplied(255, 240, 244, 0),
+            false,
         );
+        painter.rect_stroke(
+            rect.shrink(0.75),
+            Rounding::same(r - 0.75),
+            Stroke::new(1.5, Color32::from_rgba_unmultiplied(255, 206, 220, 64)),
+        );
+        painter.rect_stroke(
+            rect.shrink(2.2),
+            Rounding::same(r - 2.2),
+            Stroke::new(1.0, Color32::from_rgba_unmultiplied(80, 18, 34, 80)),
+        );
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(16));
     }
 
     /// Drag strip + round minimize and close buttons in the top-right corner.
@@ -8966,18 +9069,18 @@ impl App {
     }
 
     /// 3D player character, equipped pet and floating name pill.
-    fn cookie_player(&mut self, ui: &egui::Ui, rect: Rect, center: egui::Pos2, size: f32) {
+    fn cookie_player(&mut self, ui: &mut egui::Ui, rect: Rect, center: egui::Pos2, size: f32) {
         let ctx = ui.ctx().clone();
         let painter = ui.painter().with_clip_rect(rect);
         self.load_slots();
-        let bob = (self.time * 1.2).sin() * 2.4;
-        let feet = egui::pos2(center.x, center.y + size * 0.5) + Vec2::new(0.0, bob);
+        // the character stands still; dragging rotates it around its vertical axis
+        let feet = egui::pos2(center.x, center.y + size * 0.5);
         radial_glow(
             &painter,
             feet - Vec2::new(0.0, size * 0.5),
             size * 1.0,
             Color32::from_rgb(255, 110, 146),
-            46,
+            52,
         );
         let pet_name = self
             .market
@@ -8989,42 +9092,93 @@ impl App {
             })
             .unwrap_or_else(|| "kitty".to_string());
         let pet_rect = Rect::from_center_size(
-            egui::pos2(feet.x - size * 0.36, feet.y - size * 0.19),
-            Vec2::splat(size * 0.44),
+            egui::pos2(feet.x - size * 0.34, feet.y - size * 0.22),
+            Vec2::splat(size * 0.56),
         );
         preview_pet(&painter, pet_rect, &pet_name, self.time);
+
+        // drag handle: rotate the character horizontally
+        let drag_area = Rect::from_min_max(
+            egui::pos2(center.x - size * 0.46, center.y - size * 0.56),
+            egui::pos2(center.x + size * 0.46, feet.y + 6.0),
+        );
+        let rot = ui.interact(drag_area, egui::Id::new("cookie-skin-drag"), Sense::drag());
+        if rot.dragged() {
+            self.cookie_yaw += rot.drag_delta().x * 0.012;
+            ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+        } else if rot.hovered() {
+            ctx.set_cursor_icon(egui::CursorIcon::Grab);
+        }
         cx_skin_3d(
             &painter,
             feet,
             size,
             self.skin.as_ref(),
             self.head.as_ref(),
-            -0.30 + (self.time * 0.42).sin() * 0.28,
-            0.05,
+            self.cookie_yaw,
+            0.06,
             self.skin_slim,
         );
+
+        // name pill, exactly centered over the character: [name] + coin
         let name = self.cookie_name();
-        let nf = inter_semi(11.4);
+        let nf = inter_semi(11.6);
         let tw = cx_text_width(&painter, &name, &nf);
+        let coin_r = 5.5f32;
+        let gap = 7.0f32;
+        let group_w = tw + gap + coin_r * 2.0;
+        let pill_w = group_w + 34.0;
         let pill = Rect::from_min_size(
-            egui::pos2(center.x - (tw + 46.0) * 0.5, center.y - size * 0.5 - 30.0),
-            Vec2::new(tw + 46.0, 24.0),
+            egui::pos2(center.x - pill_w * 0.5, center.y - size * 0.5 - 38.0),
+            Vec2::new(pill_w, 26.0),
         );
-        painter.rect_filled(pill, Rounding::same(12.0), Color32::from_rgba_unmultiplied(44, 15, 24, 190));
+        radial_glow(
+            &painter,
+            pill.center() + Vec2::new(0.0, 4.0),
+            pill_w * 0.7,
+            Color32::from_rgb(20, 4, 12),
+            70,
+        );
+        rounded_gradient(
+            &painter,
+            pill,
+            13.0,
+            Color32::from_rgba_unmultiplied(118, 38, 60, 220),
+            Color32::from_rgba_unmultiplied(62, 18, 34, 220),
+            false,
+        );
+        rounded_gradient(
+            &painter,
+            Rect::from_min_size(pill.min + Vec2::new(4.0, 1.5), Vec2::new(pill.width() - 8.0, 10.0)),
+            6.0,
+            Color32::from_rgba_unmultiplied(255, 230, 238, 34),
+            Color32::from_rgba_unmultiplied(255, 230, 238, 0),
+            false,
+        );
         painter.rect_stroke(
             pill,
-            Rounding::same(12.0),
-            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 180, 198, 46)),
+            Rounding::same(13.0),
+            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 196, 212, 70)),
         );
+        let text_left = pill.center().x - group_w * 0.5;
         painter.text(
-            egui::pos2(pill.left() + 13.0, pill.center().y),
+            egui::pos2(text_left, pill.center().y),
             Align2::LEFT_CENTER,
             &name,
             nf,
-            Color32::from_rgb(255, 244, 247),
+            Color32::from_rgb(255, 246, 248),
         );
-        market_coin(&painter, egui::pos2(pill.right() - 14.0, pill.center().y), 5.5);
-        ctx.request_repaint_after(std::time::Duration::from_millis(33));
+        market_coin(&painter, egui::pos2(text_left + tw + gap + coin_r, pill.center().y), coin_r);
+
+        // small hint under the feet
+        painter.text(
+            egui::pos2(center.x, feet.y + 22.0),
+            Align2::CENTER_CENTER,
+            "drag to rotate",
+            inter_med(10.0),
+            Color32::from_rgba_unmultiplied(255, 224, 232, 110),
+        );
+        ctx.request_repaint_after(std::time::Duration::from_millis(16));
     }
 
     /// Home: centered pink title, big pink Launch pill, Java/Bedrock arrows and the player.
@@ -9071,41 +9225,65 @@ impl App {
         let hover = ctx.animate_bool_with_time(egui::Id::new("cookie-launch-h"), hit.hovered(), 0.16);
         let pressed = hit.is_pointer_button_down_on();
         let br = launch.translate(Vec2::new(0.0, if pressed { 2.5 } else { -1.0 * hover }));
+        // soft dark drop shadow + pink halo
         radial_glow(
             &painter,
-            br.center() + Vec2::new(0.0, 14.0),
+            br.center() + Vec2::new(0.0, bh * 0.44),
+            bw * 0.58,
+            Color32::from_rgb(10, 2, 6),
+            (120.0 + 20.0 * hover) as u8,
+        );
+        radial_glow(
+            &painter,
+            br.center() + Vec2::new(0.0, 12.0),
             bw * 0.62,
             if running {
-                Color32::from_rgb(220, 50, 60)
+                Color32::from_rgb(226, 52, 62)
             } else {
-                Color32::from_rgb(255, 86, 132)
+                Color32::from_rgb(255, 88, 136)
             },
-            (86.0 + 30.0 * hover) as u8,
+            (92.0 + 34.0 * hover) as u8,
         );
-        let (tc, bc) = if running {
+        let (tc, mc, bc) = if running {
             (
-                cx_mix(Color32::from_rgb(250, 96, 104), Color32::from_rgb(255, 126, 132), hover),
-                cx_mix(Color32::from_rgb(204, 48, 60), Color32::from_rgb(230, 66, 78), hover),
+                cx_mix(Color32::from_rgb(255, 152, 158), Color32::from_rgb(255, 176, 180), hover),
+                cx_mix(Color32::from_rgb(240, 82, 90), Color32::from_rgb(252, 104, 112), hover),
+                cx_mix(Color32::from_rgb(188, 36, 50), Color32::from_rgb(214, 52, 64), hover),
             )
         } else {
             (
-                cx_mix(Color32::from_rgb(255, 156, 182), Color32::from_rgb(255, 176, 198), hover),
-                cx_mix(Color32::from_rgb(255, 74, 128), Color32::from_rgb(255, 92, 140), hover),
+                cx_mix(Color32::from_rgb(255, 198, 216), Color32::from_rgb(255, 220, 232), hover),
+                cx_mix(Color32::from_rgb(255, 92, 146), Color32::from_rgb(255, 126, 170), hover),
+                cx_mix(Color32::from_rgb(214, 32, 98), Color32::from_rgb(238, 62, 122), hover),
             )
         };
-        rounded_gradient(&painter, br, bh * 0.5, tc, bc, false);
+        rounded_gradient3(&painter, br, bh * 0.5, tc, mc, bc);
+        // glossy top shine
         rounded_gradient(
             &painter,
-            Rect::from_min_size(br.min + Vec2::new(6.0, 3.0), Vec2::new(br.width() - 12.0, br.height() * 0.46)),
+            Rect::from_min_size(br.min + Vec2::new(5.0, 2.5), Vec2::new(br.width() - 10.0, br.height() * 0.46)),
             bh * 0.42,
-            Color32::from_rgba_unmultiplied(255, 255, 255, 64),
+            Color32::from_rgba_unmultiplied(255, 255, 255, 96),
             Color32::from_rgba_unmultiplied(255, 255, 255, 0),
             false,
         );
+        // animated shine that sweeps across the pill
+        {
+            let phase = (self.time * 0.42) % 1.0;
+            let sx = br.left() - 70.0 + phase * (br.width() + 140.0);
+            let clip = painter.with_clip_rect(br);
+            radial_glow(&clip, egui::pos2(sx, br.center().y - bh * 0.10), 34.0, Color32::WHITE, 46);
+            radial_glow(&clip, egui::pos2(sx + 16.0, br.center().y - bh * 0.06), 22.0, Color32::WHITE, 30);
+        }
         painter.rect_stroke(
             br,
             Rounding::same(bh * 0.5),
-            Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, 64)),
+            Stroke::new(1.4, Color32::from_rgba_unmultiplied(255, 255, 255, 96)),
+        );
+        painter.rect_stroke(
+            br.shrink(2.2),
+            Rounding::same(bh * 0.5 - 2.2),
+            Stroke::new(1.0, Color32::from_rgba_unmultiplied(120, 14, 52, 60)),
         );
         let label = if running {
             "Stop"
@@ -9114,7 +9292,14 @@ impl App {
         } else {
             "Launch"
         };
-        painter.text(br.center(), Align2::CENTER_CENTER, label, inter_semi(24.0), Color32::WHITE);
+        painter.text(
+            br.center() + Vec2::new(0.0, 1.5),
+            Align2::CENTER_CENTER,
+            label,
+            inter_bold(25.0),
+            Color32::from_rgba_unmultiplied(120, 16, 54, 110),
+        );
+        painter.text(br.center(), Align2::CENTER_CENTER, label, inter_bold(25.0), Color32::WHITE);
         if hit.clicked() && ready && !launching {
             if running {
                 self.stop_game();
@@ -9715,7 +9900,247 @@ fn preview_wings(painter: &egui::Painter, prev: Rect, style: &str, time: f32) {
 }
 
 /// Painted blocky 3D pet preview used on Pets store cards (no cape shape).
+/// Plush 2.5D preview for the three store pets (Kitty Christmas, Kitsu, Stinkerbell).
+/// Big head, big glossy eyes, soft shading, santa hat / teal scarf / white blaze.
+fn preview_trio(painter: &egui::Painter, prev: Rect, style: &str, time: f32) {
+    let is_kitty = style.contains("kitty");
+    let is_kitsu = style.contains("kitsu");
+    let _ = (is_kitty, is_kitsu);
+    let is_skunk = style.contains("stinkerbell") || style.contains("stinker");
+    let k = (prev.width() / 84.0).min(prev.height() / 84.0);
+    let c = egui::pos2(prev.center().x, prev.center().y + 2.0 * k);
+    let p = |x: f32, y: f32| egui::pos2(c.x + x * k, c.y + y * k);
+    let f = |x: f32, y: f32, w: f32, h: f32, rad: f32, rgb: (u8, u8, u8), a: u8| {
+        painter.rect_filled(
+            Rect::from_min_size(p(x, y), Vec2::new(w * k, h * k)),
+            Rounding::same(rad * k),
+            Color32::from_rgba_unmultiplied(rgb.0, rgb.1, rgb.2, a),
+        );
+    };
+    let fs = |x: f32, y: f32, w: f32, h: f32, rad: f32, rgb: (u8, u8, u8), a: u8, edge: (u8, u8, u8)| {
+        let r = Rect::from_min_size(p(x, y), Vec2::new(w * k, h * k));
+        painter.rect_filled(r, Rounding::same(rad * k), Color32::from_rgba_unmultiplied(rgb.0, rgb.1, rgb.2, a));
+        painter.rect_stroke(r, Rounding::same(rad * k), Stroke::new(k * 1.0, Color32::from_rgba_unmultiplied(edge.0, edge.1, edge.2, 130)));
+    };
+    let el = |x: f32, y: f32, rx: f32, ry: f32, rgb: (u8, u8, u8), a: u8| {
+        let mut pts = Vec::new();
+        for i in 0..30 {
+            let ang = i as f32 / 30.0 * std::f32::consts::TAU;
+            pts.push(p(x + ang.cos() * rx, y + ang.sin() * ry));
+        }
+        painter.add(egui::Shape::convex_polygon(pts, Color32::from_rgba_unmultiplied(rgb.0, rgb.1, rgb.2, a), egui::Stroke::NONE));
+    };
+    let tri = |a: (f32, f32), b: (f32, f32), d: (f32, f32), rgb: (u8, u8, u8), edge: (u8, u8, u8)| {
+        let pts = vec![p(a.0, a.1), p(b.0, b.1), p(d.0, d.1)];
+        painter.add(egui::Shape::convex_polygon(pts.clone(), Color32::from_rgb(rgb.0, rgb.1, rgb.2), egui::Stroke::new(k * 1.0, Color32::from_rgba_unmultiplied(edge.0, edge.1, edge.2, 130))));
+    };
+    let ln = |x0: f32, y0: f32, x1: f32, y1: f32, rgb: (u8, u8, u8), a: u8, w: f32| {
+        painter.line_segment([p(x0, y0), p(x1, y1)], Stroke::new(k * w, Color32::from_rgba_unmultiplied(rgb.0, rgb.1, rgb.2, a)));
+    };
+    let shade = |rgb: (u8, u8, u8), m: f32| -> (u8, u8, u8) {
+        ((rgb.0 as f32 * m).min(255.0) as u8, (rgb.1 as f32 * m).min(255.0) as u8, (rgb.2 as f32 * m).min(255.0) as u8)
+    };
+    let mix = |a: (u8, u8, u8), b: (u8, u8, u8), t: f32| -> (u8, u8, u8) {
+        ((a.0 as f32 + (b.0 as f32 - a.0 as f32) * t) as u8, (a.1 as f32 + (b.1 as f32 - a.1 as f32) * t) as u8, (a.2 as f32 + (b.2 as f32 - a.2 as f32) * t) as u8)
+    };
+    let blink = ((time * 0.9).sin() * 6.0).max(0.0) < 0.06;
+
+    // palette
+    let (fur, fur_l, fur_d, belly, ear_in, edge, nose, eye): ((u8,u8,u8),(u8,u8,u8),(u8,u8,u8),(u8,u8,u8),(u8,u8,u8),(u8,u8,u8),(u8,u8,u8),(u8,u8,u8)) =
+        if is_skunk {
+            ((55, 50, 64), (86, 80, 100), (34, 30, 42), (242, 240, 246), (250, 190, 200), (18, 14, 24), (255, 150, 170), (245, 245, 250))
+        } else if is_kitsu {
+            ((242, 132, 36), (255, 160, 64), (178, 84, 18), (255, 232, 196), (255, 214, 170), (92, 44, 12), (74, 38, 22), (22, 14, 18))
+        } else {
+            ((164, 170, 194), (200, 206, 224), (112, 118, 142), (238, 240, 246), (255, 190, 202), (82, 86, 108), (255, 150, 168), (22, 18, 26))
+        };
+
+    // ground shadow
+    el(0.0, 35.0, 26.0, 4.6, (18, 4, 10), 110);
+
+    // ---- tail (behind the body, right side) ----
+    if is_skunk {
+        el(24.0, 6.0, 14.0, 20.0, mix(fur_l, (255, 255, 255), 0.55), 255);
+        el(27.0, -10.0, 11.0, 13.0, (250, 248, 252), 255);
+        el(24.0, 12.0, 10.0, 12.0, shade(fur_l, 0.82), 140);
+        el(27.0, -11.0, 8.0, 9.0, (255, 255, 255), 255);
+        el(22.0, 4.0, 5.0, 10.0, mix(fur, (255, 255, 255), 0.25), 140);
+    } else if is_kitsu {
+        el(24.0, 16.0, 11.0, 13.0, fur, 255);
+        el(28.0, 3.0, 10.5, 13.0, fur_l, 255);
+        el(27.0, -9.0, 9.0, 10.0, belly, 255);
+        el(25.0, 20.0, 8.0, 8.0, fur_d, 90);
+    } else {
+        // grey cat tail curling up
+        f(18.0, 14.0, 9.0, 16.0, 4.5, fur, 255);
+        f(22.0, 2.0, 9.0, 16.0, 4.5, fur_l, 255);
+        f(23.0, -2.0, 7.5, 5.0, 2.5, fur_d, 150);
+        f(23.0, 8.0, 7.5, 3.0, 1.5, fur_d, 110);
+    }
+
+    // ---- body ----
+    fs(-17.0, 5.0, 34.0, 30.0, 11.0, fur, 255, edge);
+    // top highlight + bottom shade
+    f(-13.0, 7.0, 18.0, 8.0, 4.0, fur_l, 110);
+    f(-15.0, 27.0, 30.0, 7.0, 3.5, shade(fur, 0.62), 130);
+    // belly patch
+    el(0.0, 21.0, 11.5, 11.0, belly, 255);
+    if is_skunk {
+        el(0.0, 23.0, 7.0, 8.0, (255, 255, 255), 255);
+    }
+    // front paws
+    fs(-15.0, 28.0, 12.0, 8.5, 4.2, fur_l, 255, edge);
+    fs(3.0, 28.0, 12.0, 8.5, 4.2, fur_l, 255, edge);
+    f(-11.0, 30.5, 1.3, 3.2, 0.6, shade(fur, 0.55), 130);
+    f(-6.5, 30.5, 1.3, 3.2, 0.6, shade(fur, 0.55), 130);
+    f(6.5, 30.5, 1.3, 3.2, 0.6, shade(fur, 0.55), 130);
+    f(11.0, 30.5, 1.3, 3.2, 0.6, shade(fur, 0.55), 130);
+
+    // ---- ears (behind head) ----
+    if is_kitsu {
+        tri((-25.0, -18.0), (-17.0, -41.0), (-5.0, -25.0), fur, edge);
+        tri((-21.0, -21.0), (-17.0, -36.0), (-9.0, -25.0), ear_in, edge);
+        tri((25.0, -18.0), (17.0, -41.0), (5.0, -25.0), fur, edge);
+        tri((21.0, -21.0), (17.0, -36.0), (9.0, -25.0), ear_in, edge);
+        // dark fox ear tips
+        tri((-19.5, -34.0), (-17.0, -41.0), (-13.0, -36.0), (70, 34, 12), edge);
+        tri((19.5, -34.0), (17.0, -41.0), (13.0, -36.0), (70, 34, 12), edge);
+    } else if is_skunk {
+        el(-17.0, -27.0, 8.0, 8.5, fur, 255);
+        el(-17.0, -27.0, 4.5, 5.0, ear_in, 220);
+        el(17.0, -27.0, 8.0, 8.5, fur, 255);
+        el(17.0, -27.0, 4.5, 5.0, ear_in, 220);
+    } else {
+        tri((-25.0, -14.0), (-20.0, -38.0), (-6.0, -24.0), fur, edge);
+        tri((-21.5, -18.0), (-19.0, -33.0), (-10.5, -24.5), ear_in, edge);
+        tri((25.0, -14.0), (20.0, -38.0), (6.0, -24.0), fur, edge);
+        tri((21.5, -18.0), (19.0, -33.0), (10.5, -24.5), ear_in, edge);
+    }
+
+    // ---- head ----
+    fs(-23.0, -28.0, 46.0, 35.0, 12.5, fur_l, 255, edge);
+    // head shading: bottom rim + side shade + forehead highlight
+    f(-21.0, 0.0, 42.0, 7.0, 3.5, shade(fur, 0.68), 120);
+    f(-22.5, -22.0, 5.0, 24.0, 2.5, shade(fur, 0.80), 110);
+    f(-14.0, -25.0, 20.0, 6.0, 3.0, (255, 255, 255), 60);
+    if is_kitty {
+        // grey tabby forehead stripes
+        f(-4.0, -28.0, 2.4, 8.0, 1.2, fur_d, 190);
+        f(-9.5, -27.0, 2.2, 6.5, 1.1, fur_d, 170);
+        f(7.1, -27.0, 2.2, 6.5, 1.1, fur_d, 170);
+        f(-21.0, -22.0, 2.0, 7.0, 1.0, fur_d, 150);
+        f(19.0, -22.0, 2.0, 7.0, 1.0, fur_d, 150);
+    }
+    if is_skunk {
+        // bold white blaze from forehead to muzzle
+        el(0.0, -15.0, 5.5, 12.0, (248, 246, 252), 255);
+        el(0.0, -9.0, 3.4, 7.0, (255, 255, 255), 255);
+        // white top tuft (Stinkerbell's hair)
+        el(-2.0, -30.0, 8.5, 5.5, (250, 248, 253), 255);
+        el(4.0, -32.0, 4.5, 4.0, (255, 255, 255), 255);
+    }
+    // cheek fluff
+    if is_kitsu {
+        el(-20.0, -2.0, 6.0, 5.0, (255, 240, 214), 255);
+        el(20.0, -2.0, 6.0, 5.0, (255, 240, 214), 255);
+    }
+
+    // ---- face ----
+    // muzzle
+    if is_kitsu {
+        el(0.0, -1.5, 10.5, 7.5, belly, 255);
+        el(-6.0, 1.0, 7.0, 5.0, (255, 244, 222), 230);
+        el(6.0, 1.0, 7.0, 5.0, (255, 244, 222), 230);
+    } else if is_skunk {
+        el(0.0, -1.0, 9.5, 7.0, (244, 242, 248), 255);
+    } else {
+        el(0.0, -1.0, 9.5, 6.5, belly, 255);
+    }
+    // eyes
+    let eye_h = if blink { 1.2 } else { 4.6 };
+    let eye_y = -11.0;
+    if is_skunk {
+        el(-10.5, eye_y, 4.6, eye_h, (250, 246, 255), 255);
+        el(10.5, eye_y, 4.6, eye_h, (250, 246, 255), 255);
+    } else {
+        el(-10.5, eye_y, 4.5, eye_h, eye, 255);
+        el(10.5, eye_y, 4.5, eye_h, eye, 255);
+    }
+    if !blink {
+        let pupil = if is_skunk { (40, 34, 52) } else { (255, 255, 255) };
+        el(-11.6, eye_y - 1.4, 1.7, 1.7, pupil, 255);
+        el(9.4, eye_y - 1.4, 1.7, 1.7, pupil, 255);
+        let p2 = if is_skunk { (120, 112, 140) } else { (255, 255, 255) };
+        el(-9.2, eye_y + 1.3, 0.8, 0.8, p2, 230);
+        el(11.8, eye_y + 1.3, 0.8, 0.8, p2, 230);
+    }
+    // blush
+    el(-15.5, -2.0, 4.5, 2.6, (255, 140, 164), 90);
+    el(15.5, -2.0, 4.5, 2.6, (255, 140, 164), 90);
+    // nose
+    el(0.0, -3.6, 2.6, 1.9, nose, 255);
+    f(-0.9, -4.4, 1.8, 0.9, 0.5, (255, 255, 255), 120);
+    // mouth (small w)
+    ln(0.0, -1.8, 0.0, 0.4, shade(nose, 0.9), 200, 1.0);
+    ln(0.0, 0.4, -3.2, 1.6, shade(nose, 0.9), 200, 1.0);
+    ln(0.0, 0.4, 3.2, 1.6, shade(nose, 0.9), 200, 1.0);
+    // whiskers
+    if !is_kitsu && !is_skunk {
+        ln(-15.0, 0.0, -24.0, -1.5, (255, 255, 255), 190, 0.8);
+        ln(-15.0, 2.5, -24.0, 4.5, (255, 255, 255), 190, 0.8);
+        ln(15.0, 0.0, 24.0, -1.5, (255, 255, 255), 190, 0.8);
+        ln(15.0, 2.5, 24.0, 4.5, (255, 255, 255), 190, 0.8);
+    }
+
+    // ---- accessories ----
+    if is_kitty {
+        // Santa hat: red cap leaning right with white fluffy brim and pompom
+        tri((-23.0, -23.0), (2.0, -47.0), (21.0, -26.0), (228, 52, 62), (120, 16, 28));
+        el(8.0, -42.0, 6.5, 5.0, (226, 48, 60), 255);
+        el(10.0, -40.0, 2.5, 1.5, (255, 255, 255), 70);
+        // white brim
+        f(-25.0, -29.0, 49.0, 9.0, 4.5, (246, 246, 252), 255);
+        f(-23.0, -27.6, 45.0, 3.0, 1.5, (255, 255, 255), 200);
+        f(-24.0, -22.6, 47.0, 2.4, 1.2, (196, 200, 216), 170);
+        // pompom
+        el(21.0, -33.0, 6.0, 6.0, (250, 250, 255), 255);
+        el(19.5, -34.5, 2.4, 2.0, (255, 255, 255), 230);
+        el(22.5, -31.0, 3.0, 2.4, (206, 210, 224), 150);
+        // little gold bell on the brim
+        el(0.0, -20.6, 2.8, 2.8, (255, 204, 88), 255);
+        el(0.0, -19.8, 0.9, 0.9, (160, 100, 20), 220);
+    }
+    if is_kitsu {
+        // teal knit scarf wrapped under the chin with a hanging end
+        fs(-20.0, -4.0, 40.0, 9.5, 4.7, (38, 198, 178), 255, (14, 96, 90));
+        f(-18.0, -2.5, 36.0, 2.6, 1.3, (120, 232, 216), 160);
+        for i in 0..6 {
+            let x = -15.0 + i as f32 * 6.0;
+            ln(x, -3.0, x, 4.5, (22, 146, 136), 170, 1.0);
+        }
+        fs(11.0, 3.0, 9.5, 17.0, 4.2, (34, 184, 166), 255, (14, 96, 90));
+        ln(13.5, 9.0, 18.0, 9.0, (22, 146, 136), 160, 1.0);
+        ln(13.5, 13.0, 18.0, 13.0, (22, 146, 136), 160, 1.0);
+        f(13.0, 18.0, 1.6, 4.0, 0.8, (20, 150, 140), 255);
+        f(15.7, 18.0, 1.6, 4.0, 0.8, (20, 150, 140), 255);
+        f(18.4, 18.0, 1.6, 4.0, 0.8, (20, 150, 140), 255);
+        // cream chest fluff
+        el(0.0, 11.0, 6.5, 6.0, (255, 244, 222), 255);
+    }
+    if is_skunk {
+        // soft pink ribbon under the chin
+        fs(-13.0, -4.0, 26.0, 6.0, 3.0, (255, 128, 164), 255, (150, 40, 74));
+        el(-12.0, -1.0, 4.0, 3.4, (255, 150, 180), 255);
+        el(12.0, -1.0, 4.0, 3.4, (255, 150, 180), 255);
+        el(0.0, -1.0, 2.6, 2.6, (255, 196, 214), 255);
+    }
+}
+
 fn preview_pet(painter: &egui::Painter, prev: Rect, style: &str, time: f32) {
+    if style.contains("kitty") || style.contains("kitsu") || style.contains("stinkerbell") || style.contains("stinker") {
+        preview_trio(painter, prev, style, time);
+        return;
+    }
     let k = (prev.width() / 66.0).min(prev.height() / 108.0) * 0.92;
     let bob = (time * 2.1).sin() * 2.0;
     let shift_x = if style.contains("trex") || style.contains("t-rex") { -1.0 } else { 0.0 };
