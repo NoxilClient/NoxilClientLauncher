@@ -7,6 +7,9 @@
 
 use super::*;
 
+#[path = "clean_shell.rs"]
+mod clean_shell;
+
 fn v_deep() -> Color32 { theme_violet() }
 fn v_main() -> Color32 { theme_violet() }
 fn v_light() -> Color32 { theme_violet_light() }
@@ -8974,15 +8977,7 @@ impl App {
     }
 
     pub(super) fn cookie_shell(&mut self, ui: &mut egui::Ui, rect: Rect) {
-        self.cookie_backdrop(ui, rect);
-        match self.page {
-            Page::Home => self.cookie_home(ui, rect),
-            Page::Looks | Page::Market => self.cookie_locker(ui, rect),
-            Page::Settings => self.cookie_settings(ui, rect),
-            _ => {}
-        }
-        self.cookie_window_controls(ui, rect);
-        self.cookie_nav(ui, rect);
+        self.clean_shell(ui, rect);
     }
 
     /// Floating bottom pill navigation: Home / Locker / Settings, with a sliding
@@ -9178,8 +9173,9 @@ impl App {
         let gap = 7.0f32;
         let group_w = tw + gap + coin_r * 2.0;
         let pill_w = group_w + 34.0;
+        let head_top = feet.y - size * 1.20;
         let pill = Rect::from_min_size(
-            egui::pos2(center.x - pill_w * 0.5, center.y - size * 0.5 - 38.0),
+            egui::pos2(center.x - pill_w * 0.5, head_top - 38.0),
             Vec2::new(pill_w, 26.0),
         );
         radial_glow(
@@ -9488,6 +9484,57 @@ impl App {
         if ed_lh.clicked() || ed_rh.clicked() {
             self.edition = if self.edition == 1 { 0 } else { 1 };
             self.version_menu = false;
+        }
+
+        // ---- instance selector pill (opens the instance picker) ----
+        if self.edition == 0 {
+            let inst_name = self.current().name.clone();
+            let ih = 36.0f32;
+            let ip = Rect::from_min_size(
+                egui::pos2(center_x - ew * 0.5, ed.bottom() + 12.0),
+                Vec2::new(ew, ih),
+            );
+            let ip_hit = ui
+                .interact(ip, egui::Id::new("cookie-instance-pill"), Sense::click())
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text("Switch instance");
+            let ip_h = ctx.animate_bool_with_time(egui::Id::new("cookie-instance-h"), ip_hit.hovered(), 0.14);
+            painter.rect_filled(
+                ip.expand(1.5),
+                Rounding::same(ih * 0.5 + 1.5),
+                Color32::from_rgba_unmultiplied(28, 8, 16, 70),
+            );
+            rounded_gradient(
+                &painter,
+                ip,
+                ih * 0.5,
+                cx_mix(Color32::from_rgba_unmultiplied(92, 32, 48, 200), Color32::from_rgba_unmultiplied(128, 46, 66, 220), ip_h),
+                cx_mix(Color32::from_rgba_unmultiplied(60, 20, 32, 200), Color32::from_rgba_unmultiplied(86, 30, 46, 220), ip_h),
+                false,
+            );
+            painter.rect_stroke(
+                ip,
+                Rounding::same(ih * 0.5),
+                Stroke::new(1.0, cx_mix(Color32::from_rgba_unmultiplied(255, 190, 205, 46), Color32::from_rgba_unmultiplied(255, 214, 224, 100), ip_h)),
+            );
+            let lab = "Instance";
+            let lf1 = inter_med(10.2);
+            let lf2 = inter_semi(12.4);
+            let lw1 = cx_text_width(&painter, lab, &lf1);
+            let inst_tr = cx_truncate(&painter, &inst_name, &lf2, ew - 24.0 - lw1 - 12.0 - 16.0);
+            let lw2 = cx_text_width(&painter, &inst_tr, &lf2);
+            let total = lw1 + 10.0 + lw2 + 18.0;
+            let x0 = ip.center().x - total * 0.5;
+            painter.text(egui::pos2(x0, ip.center().y), Align2::LEFT_CENTER, lab, lf1, Color32::from_rgba_unmultiplied(255, 198, 210, 190));
+            painter.text(egui::pos2(x0 + lw1 + 10.0, ip.center().y), Align2::LEFT_CENTER, inst_tr, lf2, Color32::from_rgb(255, 246, 248));
+            // small down chevron
+            let cxv = x0 + lw1 + 10.0 + lw2 + 9.0;
+            let cvc = Color32::from_rgb(255, 214, 224);
+            painter.line_segment([egui::pos2(cxv - 4.0, ip.center().y - 2.0), egui::pos2(cxv, ip.center().y + 2.0)], Stroke::new(1.8, cvc));
+            painter.line_segment([egui::pos2(cxv, ip.center().y + 2.0), egui::pos2(cxv + 4.0, ip.center().y - 2.0)], Stroke::new(1.8, cvc));
+            if ip_hit.clicked() {
+                self.instance_picker = true;
+            }
         }
 
         // ---- character + pet on the right ----
