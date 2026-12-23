@@ -10695,7 +10695,6 @@ impl App {
         }
         if self.config_open
             || self.login_open
-            || self.instance_picker
             || self.invite_open
             || self.pack_open
             || self.import_open
@@ -10745,7 +10744,7 @@ impl App {
                 ui.set_width(inner.width());
                 let h = inner.height().max(120.0);
                 if self.instance_picker {
-                    self.overlay_instances(ui);
+                    // drawn by the clean shell modal
                 } else {
                     egui::ScrollArea::vertical()
                         .id_salt("cine-overlay-scroll")
@@ -17777,7 +17776,6 @@ impl App {
         }
         if self.config_open
             || self.login_open
-            || self.instance_picker
             || self.invite_open
             || self.pack_open
         {
@@ -25252,7 +25250,6 @@ impl eframe::App for App {
             || self.page_enter < 1.0
             || self.config_open
             || self.login_busy
-            || self.instance_picker
             || self.pack_open
             || self.pack_busy.load(Ordering::Relaxed)
             || self.greet_hold > 0.0

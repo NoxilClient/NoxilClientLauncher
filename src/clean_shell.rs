@@ -45,16 +45,13 @@ impl App {
                 );
                 self.cookie_locker(ui, inner);
             }
-            Page::Settings => {
-                let inner = Rect::from_min_max(
-                    main.min + Vec2::new(8.0, 12.0),
-                    main.max - Vec2::new(8.0, 10.0),
-                );
-                self.cookie_settings(ui, inner);
-            }
+            Page::Settings => self.clean_settings(ui, main),
             _ => {
                 self.go(Page::Home);
             }
+        }
+        if self.instance_picker {
+            self.clean_picker(ui, rect);
         }
         self.cookie_window_controls(ui, rect);
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(16));
@@ -782,4 +779,172 @@ impl App {
             Color32::from_rgba_unmultiplied(207, 196, 218, 130),
         );
     }
+
+    // ----------------------------------------------------------- settings -----
+
+    /// New settings page: clean header on the left and a single glass panel.
+    fn clean_settings(&mut self, ui: &mut egui::Ui, main: Rect) {
+        let painter = ui.painter().with_clip_rect(main);
+        let enter = cx_ease(self.page_enter.clamp(0.0, 1.0));
+        let slide = (1.0 - enter) * 12.0;
+        painter.text(egui::pos2(main.left() + 4.0, main.top() + 30.0 + slide), Align2::LEFT_CENTER, "Settings", inter_bold(32.0), TXT_HI_C);
+        painter.text(egui::pos2(main.left() + 5.0, main.top() + 60.0 + slide), Align2::LEFT_CENTER, "Tune the launcher the way you like it.", inter_med(12.5), TXT_MID_C);
+        let panel = Rect::from_min_max(
+            egui::pos2(main.left(), main.top() + 84.0),
+            egui::pos2(main.right(), main.bottom()),
+        );
+        rounded_gradient(&painter, panel, 22.0, Color32::from_rgb(CARD_TOP.0, CARD_TOP.1, CARD_TOP.2), Color32::from_rgb(CARD_BOT.0, CARD_BOT.1, CARD_BOT.2), false);
+        painter.rect_stroke(panel, Rounding::same(22.0), Stroke::new(1.0, card_edge()));
+        let inner = panel.shrink2(Vec2::new(20.0, 16.0));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+            ui.set_clip_rect(inner);
+            ui.set_width(inner.width());
+            self.glossy_settings(ui);
+        });
+    }
+
+    // ------------------------------------------------------ instance picker ---
+
+    /// Full-screen modal that replaces the old instance list.
+    fn clean_picker(&mut self, ui: &mut egui::Ui, rect: Rect) {
+        let ctx = ui.ctx().clone();
+        let painter = ui.painter().with_clip_rect(rect);
+        let open = ctx.animate_bool_with_time(egui::Id::new("clean-picker-open"), self.instance_picker, 0.18);
+        painter.rect_filled(rect, Rounding::ZERO, Color32::from_rgba_unmultiplied(6, 4, 12, (170.0 * open) as u8));
+
+        // click on the dim area closes the modal
+        let dim = ui.interact(rect, egui::Id::new("clean-picker-dim"), Sense::click());
+        if dim.clicked() || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            self.instance_picker = false;
+        }
+
+        let insts = self.instances.clone();
+        let selected = self.selected;
+        let pw = (rect.width() * 0.52).clamp(420.0, 620.0).min(rect.width() - 80.0);
+        let ph = (rect.height() * 0.70).clamp(360.0, 560.0).min(rect.height() - 80.0);
+        let panel = Rect::from_center_size(rect.center(), Vec2::new(pw, ph)).translate(Vec2::new(0.0, (1.0 - open) * 16.0));
+        radial_glow(&painter, panel.center() + Vec2::new(0.0, 20.0), pw * 0.72, Color32::from_rgb(4, 2, 8), (150.0 * open) as u8);
+        rounded_gradient(&painter, panel, 24.0, Color32::from_rgb(36, 24, 50), Color32::from_rgb(20, 13, 32), false);
+        rounded_gradient(
+            &painter,
+            Rect::from_min_size(panel.min + Vec2::new(12.0, 2.0), Vec2::new(panel.width() - 24.0, 60.0)),
+            18.0,
+            Color32::from_rgba_unmultiplied(255, 224, 238, 16),
+            Color32::from_rgba_unmultiplied(255, 224, 238, 0),
+            false,
+        );
+        painter.rect_stroke(panel, Rounding::same(24.0), Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 214, 228, 60)));
+
+        // header
+        painter.text(egui::pos2(panel.left() + 24.0, panel.top() + 32.0), Align2::LEFT_CENTER, "Instances", inter_bold(20.0), TXT_HI_C);
+        painter.text(egui::pos2(panel.left() + 24.0, panel.top() + 54.0), Align2::LEFT_CENTER, format!("{} available  ·  pick one to play", insts.len()), inter_med(11.2), TXT_LOW_C);
+        let xr = Rect::from_center_size(egui::pos2(panel.right() - 30.0, panel.top() + 32.0), Vec2::splat(30.0));
+        let xhit = ui.interact(xr, egui::Id::new("clean-picker-x"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        let xhv = ctx.animate_bool_with_time(egui::Id::new("clean-picker-xh"), xhit.hovered(), 0.14);
+        painter.rect_filled(xr, Rounding::same(10.0), Color32::from_rgba_unmultiplied(255, 255, 255, (16.0 + 22.0 * xhv) as u8));
+        let xc = color_mix_local(TXT_MID_C, Color32::WHITE, xhv);
+        painter.line_segment([xr.center() + Vec2::new(-5.0, -5.0), xr.center() + Vec2::new(5.0, 5.0)], Stroke::new(1.8, xc));
+        painter.line_segment([xr.center() + Vec2::new(5.0, -5.0), xr.center() + Vec2::new(-5.0, 5.0)], Stroke::new(1.8, xc));
+        if xhit.clicked() {
+            self.instance_picker = false;
+        }
+
+        // footer buttons
+        let fh = 40.0f32;
+        let fy = panel.bottom() - 18.0 - fh;
+        let add_r = Rect::from_min_size(egui::pos2(panel.left() + 20.0, fy), Vec2::new(170.0, fh));
+        let done_r = Rect::from_min_size(egui::pos2(panel.right() - 20.0 - 120.0, fy), Vec2::new(120.0, fh));
+        let mut pick: Option<usize> = None;
+        let mut create = false;
+
+        // list area
+        let list = Rect::from_min_max(egui::pos2(panel.left() + 16.0, panel.top() + 78.0), egui::pos2(panel.right() - 16.0, fy - 14.0));
+        painter.rect_filled(list, Rounding::same(14.0), Color32::from_rgba_unmultiplied(10, 7, 18, 120));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(list), |ui| {
+            ui.set_clip_rect(list);
+            egui::ScrollArea::vertical().id_salt("clean-picker-scroll").auto_shrink([false, false]).show(ui, |ui| {
+                ui.set_width(list.width());
+                ui.add_space(8.0);
+                for (i, inst) in insts.iter().enumerate() {
+                    let row = ui.allocate_exact_size(Vec2::new(list.width() - 16.0, 60.0), Sense::click());
+                    let r = row.0.translate(Vec2::new(8.0, 0.0));
+                    let hit = row.1.on_hover_cursor(egui::CursorIcon::PointingHand);
+                    let hv = ctx.animate_bool_with_time(egui::Id::new(("clean-pk-h", i)), hit.hovered(), 0.14);
+                    let is_sel = i == selected;
+                    let p = ui.painter().with_clip_rect(list);
+                    if is_sel {
+                        rounded_gradient(&p, r.shrink2(Vec2::new(0.0, 3.0)), 14.0, Color32::from_rgba_unmultiplied(255, 112, 158, 46), Color32::from_rgba_unmultiplied(232, 52, 118, 26), false);
+                        p.rect_stroke(r.shrink2(Vec2::new(0.0, 3.0)), Rounding::same(14.0), Stroke::new(1.2, Color32::from_rgba_unmultiplied(255, 150, 190, 140)));
+                    } else {
+                        p.rect_filled(r.shrink2(Vec2::new(0.0, 3.0)), Rounding::same(14.0), Color32::from_rgba_unmultiplied(255, 255, 255, (8.0 + 14.0 * hv) as u8));
+                    }
+                    let ic = Rect::from_min_size(egui::pos2(r.left() + 12.0, r.center().y - 21.0), Vec2::splat(42.0));
+                    rounded_gradient(&p, ic, 12.0, Color32::from_rgb(255, 130, 172), ROSE_B, false);
+                    let vshort = inst.mc_version.split('.').take(2).collect::<Vec<_>>().join(".");
+                    p.text(ic.center(), Align2::CENTER_CENTER, cx_truncate(&p, &vshort, &inter_bold(13.0), 34.0), inter_bold(13.0), Color32::WHITE);
+                    p.text(egui::pos2(ic.right() + 12.0, r.center().y - 9.0), Align2::LEFT_CENTER, cx_truncate(&p, &inst.name, &inter_semi(14.5), r.width() - 190.0), inter_semi(14.5), TXT_HI_C);
+                    let sub = format!("Minecraft {}  ·  {}", inst.mc_version, loader_label(inst));
+                    p.text(egui::pos2(ic.right() + 12.0, r.center().y + 10.0), Align2::LEFT_CENTER, sub, inter_med(11.0), TXT_LOW_C);
+                    if is_sel {
+                        let chip = Rect::from_center_size(egui::pos2(r.right() - 58.0, r.center().y), Vec2::new(84.0, 24.0));
+                        rounded_gradient(&p, chip, 12.0, ROSE_A, ROSE_B, false);
+                        p.text(chip.center(), Align2::CENTER_CENTER, "Selected", inter_semi(10.2), Color32::WHITE);
+                    } else if hv > 0.05 {
+                        let chip = Rect::from_center_size(egui::pos2(r.right() - 46.0, r.center().y), Vec2::new(60.0, 24.0));
+                        p.rect_stroke(chip, Rounding::same(12.0), Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 214, 228, (90.0 * hv) as u8)));
+                        p.text(chip.center(), Align2::CENTER_CENTER, "Select", inter_semi(10.2), cx_mix(TXT_MID_C, Color32::WHITE, hv));
+                    }
+                    if hit.clicked() {
+                        pick = Some(i);
+                    }
+                    ui.add_space(6.0);
+                }
+                ui.add_space(6.0);
+            });
+        });
+
+        // add instance button (outline)
+        let ah = ui.interact(add_r, egui::Id::new("clean-picker-add"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        let ahv = ctx.animate_bool_with_time(egui::Id::new("clean-picker-addh"), ah.hovered(), 0.14);
+        painter.rect_filled(add_r, Rounding::same(12.0), cx_mix(Color32::from_rgb(44, 30, 60), Color32::from_rgb(66, 44, 88), ahv));
+        painter.rect_stroke(add_r, Rounding::same(12.0), Stroke::new(1.0, cx_mix(Color32::from_rgba_unmultiplied(255, 214, 228, 40), Color32::from_rgba_unmultiplied(255, 220, 232, 100), ahv)));
+        painter.text(add_r.center(), Align2::CENTER_CENTER, "+  New instance", inter_semi(12.2), cx_mix(TXT_MID_C, Color32::WHITE, ahv));
+        if ah.clicked() {
+            create = true;
+        }
+        // done button (gradient)
+        let dh = ui.interact(done_r, egui::Id::new("clean-picker-done"), Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
+        let dhv = ctx.animate_bool_with_time(egui::Id::new("clean-picker-doneh"), dh.hovered(), 0.14);
+        radial_glow(&painter, done_r.center(), 70.0, ROSE_A, 34);
+        rounded_gradient(&painter, done_r, 12.0, cx_mix(ROSE_A, Color32::from_rgb(255, 158, 190), dhv), cx_mix(ROSE_B, Color32::from_rgb(242, 72, 140), dhv), false);
+        painter.text(done_r.center(), Align2::CENTER_CENTER, "Done", inter_semi(12.6), Color32::WHITE);
+        if dh.clicked() {
+            self.instance_picker = false;
+        }
+
+        if let Some(i) = pick {
+            self.instance_picker = false;
+            self.select_instance(i);
+        }
+        if create {
+            self.instance_picker = false;
+            let version = self.current().mc_version.clone();
+            let created = instance::create_instance("New instance", &version, "fabric");
+            self.instances = instance::list_instances();
+            if let Some(i) = self.instances.iter().position(|it| it.name == created.name) {
+                self.select_instance(i);
+            }
+            self.open_config(self.selected);
+            self.toast(Level::Info, "Pick a name and version, then Save");
+        }
+    }
+}
+
+fn color_mix_local(a: Color32, b: Color32, t: f32) -> Color32 {
+    let t = t.clamp(0.0, 1.0);
+    Color32::from_rgb(
+        (a.r() as f32 + (b.r() as f32 - a.r() as f32) * t) as u8,
+        (a.g() as f32 + (b.g() as f32 - a.g() as f32) * t) as u8,
+        (a.b() as f32 + (b.b() as f32 - a.b() as f32) * t) as u8,
+    )
 }
